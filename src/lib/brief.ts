@@ -112,7 +112,7 @@ function matchRuleWeight(text: string): number | undefined {
   return undefined;
 }
 
-function matchHeader(text: string): HeaderStyle | undefined {
+export function matchHeader(text: string): HeaderStyle | undefined {
   const hay = text.toLowerCase();
   if (/\bcentered\b/.test(hay)) return "centered";
   if (/\bsplit\b/.test(hay)) return "split";
@@ -123,8 +123,12 @@ function matchHeader(text: string): HeaderStyle | undefined {
 
 function matchName(text: string): string | undefined {
   if (/^keep it unnamed/i.test(text)) return DEFAULT_PAGE_NAME;
-  const called = text.match(/\b(?:called|named|name it|name is)\s+["“]?([^"”\n,.]{2,48})/i);
+  if (/\bsection\s+(?:called|titled|named)\b/i.test(text) && !/\b(?:page\s+called|name it|name is)\b/i.test(text)) {
+    return undefined;
+  }
+  const called = text.match(/\b(?:(?:page\s+)?(?:called|named)|name it|name is)\s+["“]?([^"”\n,.]{2,48})/i);
   if (called?.[1]) return called[1].trim();
+  if (/\badd(?:\s+a)?\s+section\b/i.test(text)) return undefined;
   const quoted = text.match(/["“]([^"”]{2,48})["”]/);
   if (quoted?.[1]) return quoted[1].trim();
   return undefined;
@@ -149,15 +153,41 @@ export function parseSectionTypes(text: string): SectionType[] {
 function matchHeadline(text: string): string | undefined {
   const labeled = text.match(/headline:\s*([^\n.]+)/i);
   if (labeled?.[1]) return labeled[1].trim();
-  const spoken = text.match(/\bheadline\s+(?:should be|is|to)\s+["“]?([^"”\n.]{2,80})/i);
+  const spoken = text.match(
+    /\b(?:change|update|make)?\s*(?:the\s+)?headline\s+(?:should be|should say|is|to)\s+["“]?([^"”\n.]{2,80})/i,
+  );
+  return spoken?.[1]?.trim();
+}
+
+function matchSubhead(text: string): string | undefined {
+  const labeled = text.match(/sub(?:head|title|headline):\s*([^\n.]+)/i);
+  if (labeled?.[1]) return labeled[1].trim();
+  const spoken = text.match(
+    /\b(?:change|update|make)?\s*(?:the\s+)?(?:subhead|subheadline|subtitle)\s+(?:should be|should say|is|to)\s+["“]?([^"”\n.]{2,180})/i,
+  );
   return spoken?.[1]?.trim();
 }
 
 function matchCta(text: string): string | undefined {
   const labeled = text.match(/button:\s*([^\n.]+)/i);
   if (labeled?.[1]) return labeled[1].trim();
-  const spoken = text.match(/\b(?:button|cta)\s+(?:should say|says|is)\s+["“]?([^"”\n.]{2,28})/i);
+  const spoken = text.match(
+    /\b(?:change|update|make)?\s*(?:the\s+)?(?:button|cta)\s+(?:should say|says|is|to)\s+["“]?([^"”\n.]{2,28})/i,
+  );
   return spoken?.[1]?.trim();
+}
+
+function matchFooter(text: string): string | undefined {
+  const labeled = text.match(/footer:\s*([^\n.]+)/i);
+  if (labeled?.[1]) return labeled[1].trim();
+  const spoken = text.match(
+    /\b(?:change|update|make)?\s*(?:the\s+)?footer\s+(?:should say|should be|says|is|to)\s+["“]?([^"”\n.]{2,80})/i,
+  );
+  return spoken?.[1]?.trim();
+}
+
+function namedHeaderStyle(text: string): boolean {
+  return /\b(header|masthead|banner|quiet bar|header style)\b/i.test(text);
 }
 
 export function interpretBrief(text: string): BriefIntent {
@@ -172,6 +202,7 @@ export function interpretBrief(text: string): BriefIntent {
     audience: matchAudience(text),
     sectionTypes: parseSectionTypes(text),
     headline: matchHeadline(text),
+    subhead: matchSubhead(text),
     cta: matchCta(text),
     shorterHeadline: /\b(shorter|shorten)\b/.test(text.toLowerCase()),
     draftCopy: /write a draft/i.test(text),
@@ -305,11 +336,107 @@ export function intentForStep(step: string, text: string): BriefIntent {
   if (step === "audience" && !intent.audience && !briefHasLook(intent)) {
     intent.audience = text.slice(0, 160);
   }
-  if (step === "copy" && !briefHasLook(intent) && !intent.headline && !intent.cta && !intent.draftCopy) {
-    intent.subhead = text.slice(0, 180);
-  }
   if (step === "sections" && !intent.sectionTypes?.length) {
     intent.sectionTypes = parseSectionTypes(text);
   }
+  if (step === "refine" && intent.headerStyle && !namedHeaderStyle(text)) {
+    intent.headerStyle = undefined;
+  }
   return intent;
+}
+
+function addSectionsByType(spec: SiteSpec, types: SectionType[]): SiteSpec {
+  const pattern = patternById(spec.patternId);
+  let sections = [...spec.sections];
+  let added = false;
+  for (const type of types) {
+    if (sections.some((section) => section.type === type)) continue;
+    const source = pattern?.sections.find((section) => section.type === type);
+    sections = [
+      ...sections,
+      {
+        id: newId("sec"),
+        type,
+        title: source?.title || (type === "visit" ? "Visit" : type === "quote" ? "A note" : "New section"),
+        body:
+          source?.body ||
+          (type === "visit"
+            ? "Hours, a street, and a way to write."
+            : "A short note about this part of the page."),
+        imageId: spec.backgroundAssetId,
+      },
+    ];
+    added = true;
+  }
+  return added ? { ...spec, sections } : spec;
+}
+
+function rewriteNamedSection(spec: SiteSpec, text: string): SiteSpec {
+  const change = text.match(
+    /\b(?:change|update|rewrite)\s+(?:the\s+)?["“]?([^"”\n]{2,40}?)["”]?\s+section\s+(?:to|:)\s+["“]?(.+?)["”]?\s*$/i,
+  );
+  if (!change?.[1] || !change[2]) return spec;
+  const needle = change[1].trim().toLowerCase();
+  const body = change[2].trim().slice(0, 400);
+  const index = spec.sections.findIndex(
+    (section) => section.title.toLowerCase() === needle || section.title.toLowerCase().includes(needle),
+  );
+  if (index === -1) return spec;
+  const next = spec.sections.map((section, i) => (i === index ? { ...section, body } : section));
+  return { ...spec, sections: next };
+}
+
+function addNamedSection(spec: SiteSpec, text: string): SiteSpec {
+  const named = text.match(
+    /\badd(?:\s+a)?\s+section(?:\s+called|\s+titled)?\s+["“]([^"”]{2,48})["”](?:\s+(?:about|for|with)\s+(.+))?/i,
+  );
+  const about = !named
+    ? text.match(/\badd(?:\s+a)?\s+section\s+(?:about|for)\s+["“]?([^"”\n.]{2,80})/i)
+    : null;
+  const title = (named?.[1] || about?.[1] || "").trim().slice(0, 48);
+  if (!title) return spec;
+  if (spec.sections.some((section) => section.title.toLowerCase() === title.toLowerCase())) return spec;
+  const body = (named?.[2] || about?.[1] || "A short note about this part of the page.").trim().slice(0, 400);
+  return {
+    ...spec,
+    sections: [
+      ...spec.sections,
+      {
+        id: newId("sec"),
+        type: /visit|hour|contact/i.test(`${title} ${body}`) ? "visit" : "story",
+        title,
+        body,
+        imageId: spec.backgroundAssetId,
+      },
+    ],
+  };
+}
+
+export function applyRefine(spec: SiteSpec, text: string): { spec: SiteSpec; applied: boolean; summary: string } {
+  const intent = intentForStep("refine", text);
+  const withoutReplace = { ...intent, sectionTypes: undefined, draftCopy: undefined, pattern: undefined };
+  let next = applyBrief(spec, withoutReplace);
+  if (intent.sectionTypes?.length) next = addSectionsByType(next, intent.sectionTypes);
+  next = rewriteNamedSection(next, text);
+  next = addNamedSection(next, text);
+  const footer = matchFooter(text);
+  if (footer) next = { ...next, footer: footer.slice(0, 180) };
+
+  const summary = describeBrief({
+    ...withoutReplace,
+    sectionTypes: intent.sectionTypes,
+  });
+  const applied =
+    briefApplied(withoutReplace) ||
+    Boolean(intent.sectionTypes?.length || footer) ||
+    next.footer !== spec.footer ||
+    next.hero.headline !== spec.hero.headline ||
+    next.hero.subhead !== spec.hero.subhead ||
+    next.hero.cta !== spec.hero.cta ||
+    next.sections.length !== spec.sections.length ||
+    next.sections.some(
+      (section, index) =>
+        section.title !== spec.sections[index]?.title || section.body !== spec.sections[index]?.body,
+    );
+  return { spec: next, applied, summary };
 }

@@ -720,6 +720,7 @@ export function applyPattern(spec: SiteSpec, pattern: MarketPattern): SiteSpec {
       body: section.body,
       imageId: spec.sections[index]?.imageId || spec.backgroundAssetId,
     })),
+    extraPages: spec.extraPages,
   };
 }
 

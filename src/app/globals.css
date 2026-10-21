@@ -101,3 +101,57 @@ body {
   animation: pb-alert-flash 0.7s ease-in-out 3;
   border-radius: 4px;
 }
+
+.ip-preview {
+  font-family: var(--ip-font, inherit) !important;
+}
+
+.ip-preview button,
+.ip-preview h1,
+.ip-preview h2,
+.ip-preview p {
+  font-family: inherit !important;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.ip-preview button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: inherit;
+}
+
+.ip-editable {
+  position: relative;
+  cursor: pointer;
+  border-radius: 2px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ip-editable:hover,
+.ip-editable:focus-visible {
+  outline: 2px dashed color-mix(in srgb, currentColor 38%, transparent);
+}
+
+.ip-editable.selected {
+  outline: 2px solid #e8c547;
+  box-shadow: 0 0 0 4px rgba(232, 197, 71, 0.32), 0 0 22px rgba(232, 197, 71, 0.55);
+}
+
+.ip-chrome {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+}
+
+.ip-chrome.minus {
+  left: 0;
+}
+
+.ip-chrome.plus {
+  right: 0;
+}

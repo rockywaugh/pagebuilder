@@ -35,7 +35,7 @@ export const RESERVED_SITE_SLUGS = [
 
 export const LIMITS = {
   maxMessageChars: 2_000,
-  maxMessagesPerProject: 80,
+  maxMessagesPerProject: 400,
   maxUploadsPerProject: 12,
   maxExamplesPerQuery: 8,
   guestProjectLimit: 1,

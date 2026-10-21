@@ -10,6 +10,7 @@ import { CompletedView, mergeStudioPageTabs, type StudioPageRow } from "./Comple
 import { EmailGate } from "./EmailGate";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { DEFAULT_NEW_SECTION, type ComposePageId, type SectionEdit } from "@/lib/compose-pages";
 import type { PublicProject } from "@/lib/public-project";
 
 type Me = {
@@ -238,6 +239,8 @@ function StudioStage({
   const onStudio = project.wizard === "done";
   const [canAnimate, setCanAnimate] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [composePage, setComposePage] = useState<ComposePageId>("home");
+  const [sectionEdit, setSectionEdit] = useState<SectionEdit | null>(null);
   const wizardSnapshot = useRef(project);
 
   if (project.wizard !== "done") {
@@ -246,6 +249,40 @@ function StudioStage({
 
   const wizardProject = wizardSnapshot.current;
   const showWizard = wizardProject.wizard !== "done";
+
+  useEffect(() => {
+    if (project.step !== "sections") {
+      setComposePage("home");
+      setSectionEdit(null);
+    }
+  }, [project.step]);
+
+  async function addSection(pageId: ComposePageId, afterId: string) {
+    const response = await fetch("/api/sections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add",
+        pageId,
+        afterId,
+        title: DEFAULT_NEW_SECTION.title,
+        bodyText: DEFAULT_NEW_SECTION.body,
+      }),
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      project?: PublicProject;
+      sectionId?: string;
+    };
+    if (!response.ok || !data.project || !data.sectionId) return;
+    onProject(data.project);
+    setComposePage(pageId);
+    setSectionEdit({
+      pageId,
+      mode: "edit",
+      kind: "body",
+      sectionId: data.sectionId,
+    });
+  }
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -312,12 +349,19 @@ function StudioStage({
                 showYourPages={showYourPages}
                 openingPages={openingPages}
                 onYourPages={onYourPages}
+                sectionEdit={sectionEdit}
+                onSectionEdit={setSectionEdit}
               />
               <PreviewStage
-                revision={project.previewRevision}
+                project={project}
                 locked={!project.entitlements.exportUnlocked}
                 empty={!project.pattern}
                 onUnlock={onUnlock}
+                composePage={composePage}
+                sectionEdit={sectionEdit}
+                onComposePage={setComposePage}
+                onSectionEdit={setSectionEdit}
+                onAddSection={(pageId, afterId) => void addSection(pageId, afterId)}
               />
             </>
           )}

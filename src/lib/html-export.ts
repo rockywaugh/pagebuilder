@@ -1,3 +1,4 @@
+import { withExtraPages } from "./compose-pages";
 import { DEFAULT_PAGE_NAME, isPlaceholderPageName } from "./config";
 import { analyticsSnippet } from "./analytics";
 import { fontStack } from "./composer";
@@ -137,15 +138,17 @@ export async function exportHtml(project: Project, options?: { tracking?: boolea
     ? `<img class="hero-photo" src="${photos[0]}" alt="" />`
     : "";
 
-  const sections = spec.sections
-    .map(
-      (section) => `
-      <section>
+  const ready = withExtraPages(spec);
+  const sectionMarkup = (section: (typeof ready.sections)[number], pageId?: string) => `
+      <section${pageId ? ` id="${pageId}"` : ""}>
         <h2>${stripMarkup(section.title)}</h2>
         <p>${stripMarkup(section.body)}</p>
-      </section>`,
-    )
-    .join("\n");
+      </section>`;
+  const sections = [
+    ...ready.sections.map((section) => sectionMarkup(section)),
+    ...ready.extraPages!.about.map((section, index) => sectionMarkup(section, index === 0 ? "about" : undefined)),
+    ...ready.extraPages!.contact.map((section, index) => sectionMarkup(section, index === 0 ? "contact" : undefined)),
+  ].join("\n");
 
   const pageName = pageNameOf(spec);
 

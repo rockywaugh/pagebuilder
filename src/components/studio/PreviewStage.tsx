@@ -1,5 +1,9 @@
 "use client";
 
+import { InteractivePreview } from "./InteractivePreview";
+import type { ComposePageId, SectionEdit } from "@/lib/compose-pages";
+import type { PublicProject } from "@/lib/public-project";
+
 function EmptyPageHolder() {
   return (
     <div className="mx-auto flex h-full max-w-[640px] flex-col justify-center px-6 py-6 md:py-10">
@@ -23,16 +27,28 @@ function EmptyPageHolder() {
 }
 
 export function PreviewStage({
-  revision,
+  project,
   locked,
   onUnlock,
   empty,
+  composePage = "home",
+  sectionEdit = null,
+  onComposePage,
+  onSectionEdit,
+  onAddSection,
 }: {
-  revision: number;
+  project: PublicProject;
   locked: boolean;
   onUnlock: () => void;
   empty: boolean;
+  composePage?: ComposePageId;
+  sectionEdit?: SectionEdit | null;
+  onComposePage?: (page: ComposePageId) => void;
+  onSectionEdit?: (edit: SectionEdit | null) => void;
+  onAddSection?: (pageId: ComposePageId, afterId: string) => void;
 }) {
+  const interactive = project.step === "sections" && !!project.compose;
+
   return (
     <section className="order-1 flex max-h-[38vh] min-h-0 w-full shrink-0 flex-col border-b border-ink/10 bg-stage text-ink sm:order-2 sm:h-auto sm:max-h-none sm:flex-1 sm:border-b-0">
       <div className="hidden items-center justify-between px-5 py-4 text-xs uppercase tracking-[0.16em] text-muted sm:flex">
@@ -49,12 +65,26 @@ export function PreviewStage({
           <div className="px-3 py-2 sm:mx-auto sm:max-w-[320px] sm:px-4 sm:pb-6">
             <div className="sm:rounded-[1.7rem] sm:border sm:border-ink/10 sm:bg-[var(--phone-bezel)] sm:p-2">
               <div className="overflow-hidden sm:rounded-[1.3rem]">
-                <img
-                  src={`/api/preview?v=${revision}`}
-                  alt="Preview of the page as it is built"
-                  draggable={false}
-                  className="mx-auto block max-h-[32vh] w-auto max-w-full select-none sm:max-h-none sm:w-full"
-                />
+                {interactive ? (
+                  <InteractivePreview
+                    compose={project.compose}
+                    pageId={composePage}
+                    edit={sectionEdit}
+                    onPage={(page) => {
+                      onComposePage?.(page);
+                      onSectionEdit?.(null);
+                    }}
+                    onEdit={(next) => onSectionEdit?.(next)}
+                    onAdd={onAddSection}
+                  />
+                ) : (
+                  <img
+                    src={`/api/preview?v=${project.previewRevision}`}
+                    alt="Preview of the page as it is built"
+                    draggable={false}
+                    className="mx-auto block max-h-[32vh] w-auto max-w-full select-none sm:max-h-none sm:w-full"
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -64,7 +94,9 @@ export function PreviewStage({
         <p className="hidden text-xs leading-5 text-muted sm:block">
           {empty
             ? "An empty frame until the first answer. Then this side shows a picture of the page, not HTML."
-            : "This is a picture of the page. View Source will not reveal the HTML."}
+            : interactive
+              ? "Click a section, the footer, or About and Contact to change what belongs on the page."
+              : "This is a picture of the page. View Source will not reveal the HTML."}
         </p>
         {empty ? null : locked ? (
           <button

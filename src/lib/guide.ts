@@ -7,8 +7,8 @@ export const STEPS: GuideStep[] = [
   "name",
   "audience",
   "sections",
+  "header",
   "imagery",
-  "copy",
   "refine",
   "access",
 ];
@@ -71,15 +71,19 @@ export const STEP_COPY: Record<
   },
   sections: {
     title: "Sections",
-    prompt:
-      "What belongs on the page besides the opening? Story, offerings, a visit block, a quote?",
-    hints: ["Story and hours", "Three offerings", "Story, gallery, visit"],
+    prompt: "What belongs on this page? Click a section in the preview to change it, or add one under a header.",
+    hints: [],
+  },
+  header: {
+    title: "Header",
+    prompt: "Select your header style",
+    hints: ["Centered masthead", "Split banner", "Editorial stack", "Quiet bar"],
   },
   imagery: {
     title: "Imagery",
     prompt:
-      "Drop in your own photos — JPEG, PNG, or WebP, sharp, and suitable for a public page. Or ask me for background and header examples.",
-    hints: ["Browse backgrounds", "Browse header styles", "I will add photos next", "Skip images for now"],
+      "Choose a background or a photo for the page. Drop in your own photos — JPEG, PNG, or WebP, sharp, and suitable for a public page.",
+    hints: ["Browse backgrounds", "I will add photos next", "Skip images for now"],
   },
   copy: {
     title: "Words",
@@ -90,11 +94,11 @@ export const STEP_COPY: Record<
   refine: {
     title: "Refine",
     prompt:
-      "Describe how the page should look — darker, a serif, thicker rules, add a visit section — or continue when it feels right.",
+      "Describe anything else that should change — a darker mood, a shorter headline, a visit section — and the preview will update.",
     hints: [
       "Make it darker with a serif",
-      "Coastal, add a visit section",
-      "Thicker rules above headers",
+      "Add a visit section",
+      "Thicker rules above the sections",
       "Shorter headline",
     ],
   },
@@ -110,9 +114,14 @@ export const STEP_COPY: Record<
   },
 };
 
+export function normalizeStep(step: GuideStep): GuideStep {
+  return step === "copy" ? "refine" : step;
+}
+
 export function nextStep(step: GuideStep): GuideStep {
   if (step === "complete") return "complete";
   if (step === "access") return "complete";
+  if (step === "copy") return "refine";
   const index = STEPS.indexOf(step);
   if (index === -1) return "access";
   return STEPS[Math.min(index + 1, STEPS.length - 1)];
@@ -120,6 +129,7 @@ export function nextStep(step: GuideStep): GuideStep {
 
 export function previousStep(step: GuideStep): GuideStep | null {
   if (step === "complete") return "access";
+  if (step === "copy") return "imagery";
   const index = STEPS.indexOf(step);
   if (index <= 0) return null;
   return STEPS[index - 1];

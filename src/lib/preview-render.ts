@@ -1,13 +1,14 @@
 import sharp from "sharp";
 import { DEFAULT_PAGE_NAME, isPlaceholderPageName } from "./config";
 import { fontStack } from "./composer";
+import { PREVIEW_MIN_HEIGHT, PREVIEW_PAD, PREVIEW_WIDTH } from "./preview-plate";
 import { escapeXml } from "./sanitize";
 import { readUpload } from "./store";
 import { patternById, patternChrome } from "./ui-source";
 import { themeRuleWeight, type Asset, type Project, type SiteSection, type SiteSpec } from "./types";
 
-const WIDTH = 390;
-const PAD = 20;
+const WIDTH = PREVIEW_WIDTH;
+const PAD = PREVIEW_PAD;
 
 function wrap(text: string, width: number): string[] {
   const words = text.split(/\s+/);
@@ -30,7 +31,7 @@ function textBlock(x: number, y: number, lines: string[], size: number, fill: st
   return lines
     .map(
       (line, index) =>
-        `<text x="${x}" y="${y + index * (size + 6)}" font-size="${size}" fill="${fill}" font-family="${font}" font-weight="${weight}">${escapeXml(line)}</text>`,
+        `<text x="${x}" y="${y + index * (size + 6)}" font-size="${size}" fill="${fill}" font-family="${escapeXml(font)}" font-weight="${weight}">${escapeXml(line)}</text>`,
     )
     .join("");
 }
@@ -43,8 +44,8 @@ function sectionBlock(
   spec: SiteSpec,
   font: string,
 ): { svg: string; height: number } {
-  const title = wrap(section.title, 22);
-  const body = wrap(section.body, 32);
+  const title = wrap(section.title, 36);
+  const body = wrap(section.body, 50);
   const weight = themeRuleWeight(spec.theme);
   const titleY = y + 20 + weight;
   const svg = [
@@ -79,7 +80,7 @@ function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: numb
   const rawName = isPlaceholderPageName(spec.name) ? DEFAULT_PAGE_NAME : spec.name;
   const wordmark = rawName.length > 22 ? `${rawName.slice(0, 20)}…` : rawName;
   parts.push(
-    `<text x="${PAD}" y="32" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${font}">${escapeXml(wordmark)}</text>`,
+    `<text x="${PAD}" y="32" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(wordmark)}</text>`,
   );
 
   let right = WIDTH - PAD;
@@ -89,7 +90,7 @@ function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: numb
   }
   if (showLogin) {
     parts.push(
-      `<text x="${right}" y="32" text-anchor="end" font-size="12" fill="${spec.theme.ink}" font-family="${font}">Log in</text>`,
+      `<text x="${right}" y="32" text-anchor="end" font-size="12" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">Log in</text>`,
     );
   }
 
@@ -102,7 +103,7 @@ function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: numb
     const x = PAD + index * tabWidth;
     const active = index === 0;
     parts.push(
-      `<text x="${x}" y="72" font-size="11" font-weight="${active ? 600 : 400}" fill="${active ? spec.theme.ink : spec.theme.muted}" font-family="${font}">${escapeXml(tab)}</text>`,
+      `<text x="${x}" y="72" font-size="11" font-weight="${active ? 600 : 400}" fill="${active ? spec.theme.ink : spec.theme.muted}" font-family="${escapeXml(font)}">${escapeXml(tab)}</text>`,
     );
     if (active) {
       parts.push(
@@ -143,31 +144,31 @@ export async function renderProjectSvg(project: Project): Promise<string> {
     y += 8;
     parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="220" fill="${spec.theme.bg}" />`);
     parts.push(textBlock(PAD, y + 48, wrap(spec.hero.headline, 16), 26, spec.theme.ink, font, 650));
-    parts.push(textBlock(PAD, y + 130, wrap(spec.hero.subhead, 28), 13, spec.theme.muted, font, 400));
+    parts.push(textBlock(PAD, y + 130, wrap(spec.hero.subhead, 48), 13, spec.theme.muted, font, 400));
     parts.push(
-      `<rect x="${PAD}" y="${y + 176}" width="140" height="32" fill="${spec.theme.ink}" /><text x="${PAD + 70}" y="${y + 197}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${font}">${escapeXml(spec.hero.cta)}</text>`,
+      `<rect x="${PAD}" y="${y + 176}" width="140" height="32" fill="${spec.theme.ink}" /><text x="${PAD + 70}" y="${y + 197}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
     );
     y += 236;
   } else if (header === "centered") {
     parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="240" fill="${spec.theme.bg}" />`);
     wrap(spec.hero.headline, 16).forEach((line, i) => {
       parts.push(
-        `<text x="${WIDTH / 2}" y="${y + 56 + i * 32}" text-anchor="middle" font-size="26" font-weight="650" fill="${spec.theme.ink}" font-family="${font}">${escapeXml(line)}</text>`,
+        `<text x="${WIDTH / 2}" y="${y + 56 + i * 32}" text-anchor="middle" font-size="26" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(line)}</text>`,
       );
     });
-    wrap(spec.hero.subhead, 30).forEach((line, i) => {
+    wrap(spec.hero.subhead, 48).forEach((line, i) => {
       parts.push(
-        `<text x="${WIDTH / 2}" y="${y + 140 + i * 18}" text-anchor="middle" font-size="13" fill="${spec.theme.muted}" font-family="${font}">${escapeXml(line)}</text>`,
+        `<text x="${WIDTH / 2}" y="${y + 140 + i * 18}" text-anchor="middle" font-size="13" fill="${spec.theme.muted}" font-family="${escapeXml(font)}">${escapeXml(line)}</text>`,
       );
     });
     parts.push(
-      `<rect x="${WIDTH / 2 - 70}" y="${y + 188}" width="140" height="32" fill="${spec.theme.accent}" /><text x="${WIDTH / 2}" y="${y + 209}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${font}">${escapeXml(spec.hero.cta)}</text>`,
+      `<rect x="${WIDTH / 2 - 70}" y="${y + 188}" width="140" height="32" fill="${spec.theme.accent}" /><text x="${WIDTH / 2}" y="${y + 209}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
     );
     y += 248;
   } else if (header === "minimal") {
     parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="180" fill="${spec.theme.bg}" />`);
     parts.push(textBlock(PAD, y + 40, wrap(spec.hero.headline, 18), 24, spec.theme.ink, font, 500));
-    parts.push(textBlock(PAD, y + 110, wrap(spec.hero.subhead, 30), 13, spec.theme.muted, font, 400));
+    parts.push(textBlock(PAD, y + 110, wrap(spec.hero.subhead, 48), 13, spec.theme.muted, font, 400));
     y += 196;
   } else {
     const weight = themeRuleWeight(spec.theme);
@@ -176,7 +177,7 @@ export async function renderProjectSvg(project: Project): Promise<string> {
       `<line x1="${PAD}" y1="${y + 28}" x2="${WIDTH - PAD}" y2="${y + 28}" stroke="${spec.theme.ink}" stroke-opacity="0.14" stroke-width="${weight}" />`,
     );
     parts.push(textBlock(PAD, y + 58, wrap(spec.hero.headline, 16), 26, spec.theme.ink, font, 650));
-    parts.push(textBlock(PAD, y + 150, wrap(spec.hero.subhead, 30), 13, spec.theme.muted, font, 400));
+    parts.push(textBlock(PAD, y + 150, wrap(spec.hero.subhead, 48), 13, spec.theme.muted, font, 400));
     y += 228;
   }
 
@@ -195,16 +196,16 @@ export async function renderProjectSvg(project: Project): Promise<string> {
   }
 
   parts.push(
-    `<text x="${WIDTH / 2}" y="${y + 20}" text-anchor="middle" fill="${spec.theme.muted}" font-size="11" font-family="${font}">${escapeXml(spec.footer)}</text>`,
+    `<text x="${WIDTH / 2}" y="${y + 20}" text-anchor="middle" fill="${spec.theme.muted}" font-size="11" font-family="${escapeXml(font)}">${escapeXml(spec.footer)}</text>`,
   );
   y += 56;
 
-  const height = Math.max(760, y + 24);
+  const height = Math.max(PREVIEW_MIN_HEIGHT, y + 24);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">
   <rect width="${WIDTH}" height="${height}" fill="${spec.theme.bg}" />
   ${parts.join("\n")}
-  <text x="${WIDTH - 12}" y="${height - 14}" text-anchor="end" fill="${spec.theme.muted}" font-size="9" font-family="${font}" opacity="0.7">PageBuilder preview · not source</text>
+  <text x="${WIDTH - 12}" y="${height - 14}" text-anchor="end" fill="${spec.theme.muted}" font-size="9" font-family="${escapeXml(font)}" opacity="0.7">PageBuilder preview · not source</text>
 </svg>`;
 }
 

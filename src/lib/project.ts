@@ -1,5 +1,6 @@
 import { LIMITS } from "./config";
 import { blankSpec } from "./composer";
+import { normalizeStep } from "./guide";
 import { newId } from "./sanitize";
 import {
   entitlementsFor,
@@ -63,6 +64,11 @@ export async function requireProject() {
     await saveProject(project);
     session = { ...session, projectId: project.id, guestId };
     await writeSession(session);
+  }
+
+  if (project.step === "copy") {
+    project.step = normalizeStep(project.step);
+    await saveProject(project);
   }
 
   return { session, user, project };

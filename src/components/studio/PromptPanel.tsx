@@ -5,9 +5,9 @@ import { ExampleDrawer } from "./ExampleDrawer";
 import { ImageAttachButton, uploadStudioImage } from "./ImageDropzone";
 import { AccessPanel } from "./AccessPanel";
 import { YourPagesButton } from "./YourPagesButton";
-import { EXAMPLES } from "@/lib/examples-catalog";
-import { previousStep, STEP_COPY } from "@/lib/guide";
-import type { ExampleItem } from "@/lib/types";
+import { suggestionsForEdit, type SectionEdit } from "@/lib/compose-pages";
+import { nextStep, previousStep, STEP_COPY } from "@/lib/guide";
+import type { ExampleItem, GuideStep } from "@/lib/types";
 import type { PublicProject } from "@/lib/public-project";
 
 export function PromptPanel({
@@ -19,6 +19,8 @@ export function PromptPanel({
   showYourPages = false,
   openingPages = false,
   onYourPages,
+  sectionEdit = null,
+  onSectionEdit,
 }: {
   project: PublicProject;
   onProject: (project: PublicProject) => void;
@@ -28,35 +30,123 @@ export function PromptPanel({
   showYourPages?: boolean;
   openingPages?: boolean;
   onYourPages?: () => void;
+  sectionEdit?: SectionEdit | null;
+  onSectionEdit?: (edit: SectionEdit | null) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [draftTitle, setDraftTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState("");
   const [localError, setLocalError] = useState("");
   const [dropOver, setDropOver] = useState(false);
   const [examples, setExamples] = useState<ExampleItem[]>(project.examples ?? []);
+  const [sectionCommitted, setSectionCommitted] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const current = STEP_COPY[project.step];
   const imageStep = project.step === "imagery";
-  const canSkip = project.step === "copy" || project.step === "refine";
+  const headerStep = project.step === "header";
+  const sectionsStep = project.step === "sections";
+  const baseline =
+    project.step === "name"
+      ? project.placeholderName
+        ? ""
+        : project.pageName
+      : project.step === "audience"
+        ? project.audience || ""
+        : "";
+  const unchangedPrefill =
+    (project.step === "name" || project.step === "audience") &&
+    draft.trim() === baseline.trim() &&
+    baseline.trim() !== "";
+  const refineStep = project.step === "refine";
+  const canSkip =
+    refineStep ||
+    project.step === "imagery" ||
+    (sectionsStep && !sectionEdit) ||
+    unchangedPrefill;
   const hasDraft = Boolean(draft.trim());
+  const hasSectionDraft =
+    sectionEdit?.kind === "footer" ? hasDraft : Boolean(draft.trim() || draftTitle.trim());
   const prior = previousStep(project.step);
+  const removing = sectionsStep && sectionEdit?.mode === "remove";
+  const sectionHints = sectionsStep ? suggestionsForEdit(sectionEdit) : [];
+  const showInput = !headerStep && (!sectionsStep || (!!sectionEdit && !removing));
+  const removeTitle =
+    removing && sectionEdit?.sectionId
+      ? project.compose.pages.find((page) => page.id === sectionEdit.pageId)?.sections.find(
+          (section) => section.id === sectionEdit.sectionId,
+        )?.title
+      : undefined;
+  const submitLabel = sectionsStep
+    ? removing
+      ? "Remove"
+      : sectionEdit?.mode === "add"
+        ? "Add"
+        : sectionEdit
+          ? "Update"
+          : sectionCommitted
+            ? "Submit"
+            : "Skip"
+    : headerStep
+      ? "Submit"
+      : canSkip && (!hasDraft || unchangedPrefill)
+        ? "Skip"
+        : "Submit";
+  const submitDisabled =
+    busy ||
+    (sectionsStep && !!sectionEdit && !removing && !hasSectionDraft) ||
+    (!sectionsStep && !headerStep && !hasDraft && !canSkip);
+
   useEffect(() => {
     if (project.examples?.length) setExamples(project.examples);
-    else if (project.step !== "imagery") setExamples([]);
+    else if (project.step !== "imagery" && project.step !== "header") setExamples([]);
   }, [project.examples, project.step]);
 
   useEffect(() => {
-    if (project.step === "imagery" && project.selectedExampleId) {
-      const match =
-        (project.examples ?? []).find((item) => item.id === project.selectedExampleId) ||
-        EXAMPLES.find((item) => item.id === project.selectedExampleId);
-      setDraft(match?.title ?? "");
+    if (project.step === "name") {
+      setDraft(project.placeholderName ? "" : project.pageName);
+      return;
+    }
+    if (project.step === "audience") {
+      setDraft(project.audience || "");
       return;
     }
     setDraft("");
-  }, [project.step, project.selectedExampleId]);
+    setSectionCommitted(false);
+  }, [project.step, project.id]);
+
+  useEffect(() => {
+    if (!sectionsStep) return;
+    if (!sectionEdit) {
+      setDraft("");
+      setDraftTitle("");
+      return;
+    }
+    if (sectionEdit.mode === "remove") {
+      setDraft("");
+      setDraftTitle("");
+      return;
+    }
+    if (sectionEdit.mode === "add") {
+      setDraftTitle("New section");
+      setDraft("A short note about this part of the page.");
+      window.requestAnimationFrame(() => titleRef.current?.focus());
+      return;
+    }
+    if (sectionEdit.kind === "footer") {
+      setDraftTitle("");
+      setDraft(project.compose.footer);
+      window.requestAnimationFrame(() => inputRef.current?.focus());
+    } else {
+      const page = project.compose.pages.find((item) => item.id === sectionEdit.pageId);
+      const section = page?.sections.find((item) => item.id === sectionEdit.sectionId);
+      setDraftTitle(section?.title ?? "");
+      setDraft(section?.body ?? "");
+      window.requestAnimationFrame(() => titleRef.current?.focus());
+    }
+  }, [sectionsStep, sectionEdit?.pageId, sectionEdit?.mode, sectionEdit?.kind, sectionEdit?.sectionId, sectionEdit?.afterId]);
 
   useEffect(() => {
     const node = threadRef.current;
@@ -64,9 +154,132 @@ export function PromptPanel({
     node.scrollTop = node.scrollHeight;
   }, [project.step, busy, pending, current.prompt]);
 
+  async function goToStep(step: GuideStep) {
+    const response = await fetch("/api/step", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ step }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setLocalError(data.error || "Could not continue.");
+      return false;
+    }
+    onProject(data.project);
+    setExamples(data.project.examples ?? []);
+    return true;
+  }
+
+  function cancelSectionEdit() {
+    setDraft("");
+    setDraftTitle("");
+    setLocalError("");
+    onSectionEdit?.(null);
+  }
+
+  async function removeSection() {
+    if (!sectionEdit || sectionEdit.mode !== "remove" || !sectionEdit.sectionId) return;
+    setBusy(true);
+    setPending("Remove");
+    setLocalError("");
+    try {
+      const response = await fetch("/api/sections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "remove",
+          pageId: sectionEdit.pageId,
+          sectionId: sectionEdit.sectionId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.project) {
+        setLocalError(data.error || "That section could not be removed.");
+        return;
+      }
+      onProject(data.project);
+      setSectionCommitted(true);
+      cancelSectionEdit();
+    } catch {
+      setLocalError("That section could not be removed.");
+    } finally {
+      setBusy(false);
+      setPending("");
+    }
+  }
+
+  async function saveSection() {
+    if (!sectionEdit || !hasSectionDraft) return;
+    setBusy(true);
+    setPending(sectionEdit.mode === "add" ? "Add" : "Update");
+    setLocalError("");
+    try {
+      const response = await fetch("/api/sections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: sectionEdit.mode === "add" ? "add" : "update",
+          pageId: sectionEdit.pageId,
+          sectionId: sectionEdit.sectionId,
+          afterId: sectionEdit.afterId,
+          kind: sectionEdit.kind,
+          title: draftTitle,
+          bodyText: draft,
+          text: draft,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.project) {
+        setLocalError(data.error || "That could not be used.");
+        return;
+      }
+      onProject(data.project);
+      setSectionCommitted(true);
+      setDraft("");
+      setDraftTitle("");
+      onSectionEdit?.(null);
+    } catch {
+      setLocalError("That could not be used.");
+    } finally {
+      setBusy(false);
+      setPending("");
+    }
+  }
+
   async function submit(text = draft, options?: { fromHint?: boolean }) {
+    if (sectionsStep) {
+      if (sectionEdit?.mode === "remove") {
+        await removeSection();
+        return;
+      }
+      if (sectionEdit) {
+        await saveSection();
+        return;
+      }
+      if (busy) return;
+      setBusy(true);
+      setPending(sectionCommitted ? "Submit" : "Skip");
+      setLocalError("");
+      const ok = await goToStep(nextStep("sections"));
+      setBusy(false);
+      setPending("");
+      if (ok) onSectionEdit?.(null);
+      return;
+    }
+
+    if (headerStep) {
+      if (busy) return;
+      setBusy(true);
+      setPending("Submit");
+      setLocalError("");
+      await goToStep(nextStep("header"));
+      setBusy(false);
+      setPending("");
+      return;
+    }
+
     const message = text.trim();
-    const skipping = canSkip && !message;
+    const skipping = (canSkip && !message) || (unchangedPrefill && message === baseline.trim());
     if ((!message && !skipping) || busy) return;
     setBusy(true);
     setPending(skipping ? "Skip" : message);
@@ -106,9 +319,11 @@ export function PromptPanel({
 
   async function selectExample(item: ExampleItem) {
     if (busy) return;
-    setDraft(item.title);
+    if (!imageStep && !headerStep) setDraft(item.title);
     setLocalError("");
-    window.requestAnimationFrame(() => inputRef.current?.focus());
+    if (!imageStep && !headerStep) {
+      window.requestAnimationFrame(() => inputRef.current?.focus());
+    }
     const response = await fetch("/api/examples", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -139,7 +354,7 @@ export function PromptPanel({
       return;
     }
     onProject(data.project);
-    setExamples(data.project.examples ?? []);
+    setExamples((data.project.examples ?? []).filter((item: ExampleItem) => item.kind === "background"));
   }
 
   async function onDropFile(file: File) {
@@ -178,6 +393,7 @@ export function PromptPanel({
       return;
     }
     onProject(data.project);
+    onSectionEdit?.(null);
   }
 
   if (project.step === "access") {
@@ -193,6 +409,13 @@ export function PromptPanel({
       />
     );
   }
+
+  const visibleHints = sectionsStep ? sectionHints : project.suggestions;
+  const visibleExamples = headerStep
+    ? examples.filter((item) => item.kind === "header")
+    : imageStep
+      ? examples.filter((item) => item.kind === "background")
+      : [];
 
   return (
     <section className="order-2 flex min-h-0 min-w-0 flex-1 flex-col border-ink/10 bg-paper sm:order-1 sm:w-[42%] sm:max-w-[460px] sm:min-w-[280px] sm:flex-none sm:shrink-0 sm:border-r">
@@ -223,10 +446,10 @@ export function PromptPanel({
         </div>
         {busy && pending ? null : (
           <ExampleDrawer
-            examples={examples}
+            examples={visibleExamples}
             selectedId={
               project.selectedExampleId ||
-              examples.find((item) => draft.trim() === item.title || draft.toLowerCase().includes(item.id))?.id
+              visibleExamples.find((item) => draft.trim() === item.title || draft.toLowerCase().includes(item.id))?.id
             }
             onSelect={(item) => void selectExample(item)}
           />
@@ -235,34 +458,43 @@ export function PromptPanel({
 
       <div className="border-t border-ink/10 px-4 py-4">
         <p className="mb-2 text-[10px] uppercase tracking-[0.18em] text-muted">{current.title}</p>
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          {project.suggestions.map((hint) => {
-            const example = examples.find((item) => hint === `Use ${item.id}` || hint === item.title);
-            const selected =
-              pending === hint ||
-              draft.trim() === hint ||
-              (example != null && (draft.trim() === example.title || project.selectedExampleId === example.id));
-            return (
-              <button
-                key={hint}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (example) void selectExample(example);
-                  else if (/\b(browse|header styles?|backgrounds?)\b/i.test(hint)) void browseExamples(hint);
-                  else void submit(hint, { fromHint: true });
-                }}
-                className={`px-2 py-1 text-xs ${
-                  selected
-                    ? "bg-ink text-[var(--paper)]"
-                    : "border border-ink/15 text-ink-soft hover:border-ink/40"
-                }`}
-              >
-                {example?.title ?? hint}
-              </button>
-            );
-          })}
-        </div>
+        {showInput ? (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {visibleHints.map((hint) => {
+              const example = visibleExamples.find((item) => hint === `Use ${item.id}` || hint === item.title);
+              const selected =
+                pending === hint ||
+                draft.trim() === hint ||
+                (example != null && (draft.trim() === example.title || project.selectedExampleId === example.id));
+              return (
+                <button
+                  key={hint}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (example) void selectExample(example);
+                    else if (/\b(browse|backgrounds?)\b/i.test(hint)) void browseExamples(hint);
+                    else if (sectionsStep) {
+                      setDraft(hint);
+                      window.requestAnimationFrame(() => inputRef.current?.focus());
+                    } else void submit(hint, { fromHint: true });
+                  }}
+                  className={`px-2 py-1 text-xs ${
+                    selected
+                      ? "bg-ink text-[var(--paper)]"
+                      : "border border-ink/15 text-ink-soft hover:border-ink/40"
+                  }`}
+                >
+                  {example?.title ?? hint}
+                </button>
+              );
+            })}
+          </div>
+        ) : headerStep ? (
+          <p className="mb-3 text-xs text-muted">
+            Selected: {visibleExamples.find((item) => item.id === project.selectedExampleId)?.title ?? "Editorial stack"}
+          </p>
+        ) : null}
         {(error || localError) && <p className="mb-2 text-xs text-clay">{error || localError}</p>}
         <form
           onSubmit={(event) => {
@@ -285,25 +517,59 @@ export function PromptPanel({
             const file = event.dataTransfer.files[0];
             if (file) void onDropFile(file);
           }}
-          className={`border bg-paper px-3 pt-3 pb-2 ${imageStep && dropOver ? "border-clay" : "border-ink/20"}`}
+          className={`bg-paper ${showInput || removing ? "border px-3 pt-3 pb-2" : "pb-1"} ${
+            imageStep && dropOver ? "border-clay" : showInput || removing ? "border-ink/20" : ""
+          }`}
         >
-          <textarea
-            ref={inputRef}
-            value={draft}
-            disabled={busy}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void submit();
-              }
-            }}
-            rows={3}
-            maxLength={2000}
-            placeholder="Pick a card above, or type your answer…"
-            className="min-h-[72px] w-full resize-none bg-transparent text-sm leading-6 outline-none disabled:opacity-50"
-          />
-          <div className="mt-2 flex items-center justify-between gap-2">
+          {removing ? (
+            <p className="min-h-[72px] text-sm leading-6">
+              Remove {removeTitle ? `“${removeTitle}”` : "this section"} from the page?
+            </p>
+          ) : null}
+          {showInput ? (
+            <>
+              {sectionsStep && sectionEdit && sectionEdit.kind !== "footer" ? (
+                <input
+                  ref={titleRef}
+                  value={draftTitle}
+                  disabled={busy}
+                  onChange={(event) => setDraftTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      inputRef.current?.focus();
+                    }
+                  }}
+                  maxLength={48}
+                  placeholder="Section header"
+                  className="mb-2 w-full bg-transparent text-sm font-medium leading-6 outline-none disabled:opacity-50"
+                />
+              ) : null}
+              <textarea
+                ref={inputRef}
+                value={draft}
+                disabled={busy}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void submit();
+                  }
+                }}
+                rows={3}
+                maxLength={2000}
+                placeholder={
+                  imageStep
+                    ? "Drop image here"
+                    : sectionsStep && sectionEdit?.kind !== "footer"
+                      ? "Text below the header"
+                      : "Pick a card above, or type your answer…"
+                }
+                className="min-h-[72px] w-full resize-none bg-transparent text-sm leading-6 outline-none disabled:opacity-50"
+              />
+            </>
+          ) : null}
+          <div className={`${showInput || removing ? "mt-2" : ""} flex items-center justify-between gap-2`}>
             {imageStep ? (
               <ImageAttachButton
                 disabled={busy}
@@ -316,7 +582,16 @@ export function PromptPanel({
               <span />
             )}
             <div className="flex gap-2">
-              {prior ? (
+              {sectionEdit ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={cancelSectionEdit}
+                  className="border border-ink/20 px-4 py-2 text-sm disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+              ) : prior ? (
                 <button
                   type="button"
                   disabled={busy}
@@ -328,18 +603,22 @@ export function PromptPanel({
               ) : null}
               <button
                 type="submit"
-                disabled={busy || (!hasDraft && !canSkip)}
+                disabled={submitDisabled}
                 className="inline-flex items-center gap-2 bg-ink px-4 py-2 text-sm text-[var(--paper)] disabled:opacity-40"
               >
                 {busy && pending ? (
                   <>
                     <span className="pb-spinner !h-3.5 !w-3.5 !border-[1.5px] !border-[var(--paper)]/30 !border-t-[var(--paper)]" />
-                    {pending === "Skip" ? "Skipping…" : "Matching…"}
+                    {pending === "Skip"
+                      ? "Skipping…"
+                      : pending === "Remove"
+                        ? "Removing…"
+                        : pending === "Add" || pending === "Update"
+                          ? "Saving…"
+                          : "Matching…"}
                   </>
-                ) : canSkip && !hasDraft ? (
-                  "Skip"
                 ) : (
-                  "Submit"
+                  submitLabel
                 )}
               </button>
             </div>
@@ -348,6 +627,22 @@ export function PromptPanel({
         {imageStep ? (
           <p className="mt-2 text-[11px] text-muted">
             Drop a JPEG, PNG, or WebP onto the prompt. 640×400 min, 4 MB max, public-safe images only.
+          </p>
+        ) : sectionsStep ? (
+          <p className="mt-2 text-[11px] text-muted">
+            {sectionEdit
+              ? sectionEdit.mode === "remove"
+                ? "Cancel keeps the section. Remove takes it off the page."
+                : sectionEdit.kind === "footer"
+                  ? "Change the closing line, then update."
+                  : "Change the header and the text beneath it, then update."
+              : "Click a section in the preview to change it, or skip if this page already has what it needs."}
+          </p>
+        ) : headerStep ? (
+          <p className="mt-2 text-[11px] text-muted">Pick a header style, then submit to add photos.</p>
+        ) : refineStep ? (
+          <p className="mt-2 text-[11px] text-muted">
+            Write a change and submit to update the preview. Skip when the page feels right.
           </p>
         ) : (
           <p className="mt-2 text-[11px] text-muted">

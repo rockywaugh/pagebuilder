@@ -10,6 +10,7 @@ export type GuideStep =
   | "name"
   | "audience"
   | "sections"
+  | "header"
   | "imagery"
   | "copy"
   | "refine"
@@ -61,6 +62,10 @@ export type SiteSpec = {
   theme: SiteTheme;
   sections: SiteSection[];
   footer: string;
+  extraPages?: {
+    about: SiteSection[];
+    contact: SiteSection[];
+  };
   backgroundAssetId?: string;
   logoAssetId?: string;
   patternId?: string;

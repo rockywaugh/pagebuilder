@@ -1,7 +1,7 @@
-import { applyBrief, briefApplied, describeBrief, intentForStep } from "./brief";
+import { applyBrief, applyRefine, briefApplied, describeBrief, intentForStep, matchHeader } from "./brief";
 import { DEFAULT_PAGE_NAME } from "./config";
 import { applyExample, EXAMPLES, headerFromExample, searchExamples } from "./examples-catalog";
-import { nextStep, STEP_COPY } from "./guide";
+import { nextStep, normalizeStep, STEP_COPY } from "./guide";
 import { stripMarkup } from "./sanitize";
 import {
   applyFont,
@@ -52,6 +52,24 @@ export function blankSpec(): SiteSpec {
       },
     ],
     footer: "Printed by PageBuilder",
+    extraPages: {
+      about: [
+        {
+          id: "about-main",
+          type: "story",
+          title: "About",
+          body: "A short note about who this is for and how the work is done.",
+        },
+      ],
+      contact: [
+        {
+          id: "contact-main",
+          type: "visit",
+          title: "Visit",
+          body: "Hours, a street, and a way to write.",
+        },
+      ],
+    },
   };
 }
 
@@ -86,21 +104,8 @@ export function applyUserTurn(
   options?: { advance?: boolean; fromHint?: boolean; skip?: boolean },
 ): TurnResult {
   const text = stripMarkup(raw);
+  step = normalizeStep(step);
   if (options?.skip || /^skip$/i.test(text)) {
-    if (step === "copy") {
-      const drafted = applyBrief(spec, {
-        patternScore: 0,
-        draftCopy: true,
-      });
-      const next = options?.advance === false ? step : nextStep(step);
-      return {
-        spec: drafted,
-        step: next,
-        assistant: "Drafted from what you already told me.",
-        suggestions: STEP_COPY[next].hints,
-        confident: true,
-      };
-    }
     if (step === "refine") {
       const next = options?.advance === false ? step : nextStep(step);
       return {
@@ -120,10 +125,18 @@ export function applyUserTurn(
         confident: true,
       };
     }
+    const next = options?.advance === false ? step : nextStep(step);
+    return {
+      spec,
+      step: next,
+      assistant: STEP_COPY[next].prompt,
+      suggestions: STEP_COPY[next].hints,
+      confident: true,
+    };
   }
-  const exampleId = pickExampleId(text);
+  const exampleId = step === "refine" ? null : pickExampleId(text);
   if (exampleId) {
-    const header = headerFromExample(exampleId);
+    const header = step === "header" ? headerFromExample(exampleId) : undefined;
     const theme = applyExample(spec.theme, exampleId);
     const next: SiteSpec = {
       ...spec,
@@ -139,7 +152,7 @@ export function applyUserTurn(
     };
   }
 
-  if (wantsExamples(text)) {
+  if (wantsExamples(text) && step !== "refine") {
     const found = searchExamples(text);
     const examples = Array.isArray(found) ? found : [];
     return {
@@ -180,32 +193,52 @@ export function applyUserTurn(
         confident: true,
       };
     }
+    case "header": {
+      const header = matchHeader(text);
+      if (header) {
+        nextSpec.theme = { ...nextSpec.theme, headerStyle: header };
+        assistant = `${headerLabel(header)} is on the page.`;
+      } else {
+        assistant = "Choose a header style from the cards.";
+        next = "header";
+      }
+      break;
+    }
+    case "refine": {
+      const refined = applyRefine(nextSpec, text);
+      nextSpec = refined.spec;
+      assistant = refined.applied
+        ? refined.summary
+          ? `${refined.summary} is on the plate.`
+          : "The preview updated from that note."
+        : "The preview will update from that note.";
+      next = "refine";
+      return {
+        spec: nextSpec,
+        step: "refine",
+        assistant,
+        suggestions: STEP_COPY.refine.hints,
+        confident: refined.applied,
+      };
+    }
     case "name":
     case "audience":
     case "sections":
-    case "imagery":
-    case "copy":
-    case "refine": {
+    case "imagery": {
       const intent = intentForStep(step, text);
-      if (briefApplied(intent) || step !== "refine") {
-        nextSpec = applyBrief(nextSpec, intent);
-        const summary = describeBrief(intent);
-        if (step === "name" && intent.name && !summary.replace(`“${intent.name}”`, "").trim()) {
-          assistant = `“${nextSpec.name}” is on the masthead. Who is this for?`;
-        } else if (step === "audience" && intent.audience && !describeBrief({ ...intent, audience: undefined })) {
-          assistant = "Who it is for is set. How should the page feel?";
-        } else if (step === "imagery" && !briefApplied(intent)) {
-          assistant = "Imagery notes are in. Any words you want written on the page?";
-        } else if (summary) {
-          assistant = `${summary} is on the plate.`;
-        } else {
-          assistant = "The plate is reprinting from that note.";
-        }
+      nextSpec = applyBrief(nextSpec, intent);
+      const summary = describeBrief(intent);
+      if (step === "name" && intent.name && !summary.replace(`“${intent.name}”`, "").trim()) {
+        assistant = `“${nextSpec.name}” is on the masthead. Who is this for?`;
+      } else if (step === "audience" && intent.audience && !describeBrief({ ...intent, audience: undefined })) {
+        assistant = "Who it is for is set. How should the page feel?";
+      } else if (step === "imagery" && !briefApplied(intent)) {
+        assistant = "Imagery notes are in. Describe any last changes, or skip.";
+      } else if (summary) {
+        assistant = `${summary} is on the plate.`;
       } else {
-        assistant =
-          "Describe a look from the library — darker, coastal, a serif, add a visit section — or unlock the files.";
+        assistant = "The plate is reprinting from that note.";
       }
-      if (step === "refine") next = options?.advance === false ? "refine" : "access";
       break;
     }
     case "font": {
@@ -277,20 +310,65 @@ export function applyAiPatch(
     hero: { ...spec.hero, ...patch.hero },
     theme: { ...spec.theme, ...patch.theme },
     sections: patch.sections ?? spec.sections,
+    extraPages: patch.extraPages ?? spec.extraPages,
   };
   const pattern = patternById(patch.patternId || merged.patternId);
   return pattern ? applyPattern(merged, pattern) : merged;
 }
 
+export function applyRefinePatch(
+  spec: SiteSpec,
+  patch: Partial<SiteSpec> & { theme?: Partial<SiteTheme> },
+): SiteSpec {
+  const sections = Array.isArray(patch.sections)
+    ? patch.sections.map((section, index) => ({
+        id: spec.sections[index]?.id || section.id,
+        type: section.type || spec.sections[index]?.type || "story",
+        title: (section.title || spec.sections[index]?.title || "New section").slice(0, 48),
+        body: (section.body || spec.sections[index]?.body || "").slice(0, 400),
+        imageId: section.imageId || spec.sections[index]?.imageId,
+      }))
+    : spec.sections;
+  return {
+    ...spec,
+    ...patch,
+    hero: { ...spec.hero, ...patch.hero },
+    theme: {
+      ...spec.theme,
+      ...patch.theme,
+      headerStyle: patch.theme?.headerStyle ?? spec.theme.headerStyle,
+    },
+    sections,
+    extraPages: patch.extraPages ?? spec.extraPages,
+    footer: patch.footer ?? spec.footer,
+  };
+}
+
+function quoteFontStack(stack: string): string {
+  return stack
+    .split(",")
+    .map((part) => {
+      const name = part.trim();
+      if (!name) return "";
+      if (/^["'].*["']$/.test(name) || /^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(name)) {
+        return name;
+      }
+      if (/[^a-zA-Z0-9-]/.test(name)) return `'${name.replace(/'/g, "\\'")}'`;
+      return name;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function fontStack(spec: Pick<SiteSpec, "theme" | "fontId"> | FontMood): string {
   if (typeof spec !== "string") {
     const named = fontById(spec.fontId);
-    if (named) return named.stack;
+    if (named) return quoteFontStack(named.stack);
     spec = spec.theme.font;
   }
-  if (spec === "sans") return "Figtree, Helvetica Neue, Helvetica, sans-serif";
-  if (spec === "display") return "Didot, Fraunces, Georgia, serif";
-  return "Newsreader, Georgia, serif";
+  if (spec === "sans") return quoteFontStack("Figtree, Helvetica Neue, Helvetica, sans-serif");
+  if (spec === "display") return quoteFontStack("Didot, Fraunces, Georgia, serif");
+  return quoteFontStack("Newsreader, Georgia, serif");
 }
 
 export function headerLabel(style: HeaderStyle): string {

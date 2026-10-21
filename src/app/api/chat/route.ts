@@ -47,16 +47,9 @@ async function handleChat(request: Request) {
   if (!moderated.ok) return jsonError(moderated.reason, 400);
 
   const { user, project } = await requireProject();
-  if (project.messages.length >= LIMITS.maxMessagesPerProject) {
+  if (!skip && project.messages.length >= LIMITS.maxMessagesPerProject) {
     return jsonError("This page has enough conversation. Unlock the files or start a membership for another page.");
   }
-
-  project.messages.push({
-    id: newId("msg"),
-    role: "user",
-    text: message,
-    createdAt: new Date().toISOString(),
-  });
 
   const fromStep = project.step;
   const turn = await runTurn(project.spec, project.step, message, {
@@ -66,7 +59,7 @@ async function handleChat(request: Request) {
   });
   project.spec = turn.spec;
   project.step = turn.step;
-  project.previewRevision += 1;
+  if (!skip) project.previewRevision += 1;
   if (turn.examples?.length) {
     project.exampleBrowse = {
       items: turn.examples,
@@ -83,21 +76,29 @@ async function handleChat(request: Request) {
       selectedId: turn.exampleId,
     };
   }
-  if (turn.assistant && turn.assistant !== STEP_COPY[turn.step].prompt) {
+  if (!skip) {
     project.messages.push({
       id: newId("msg"),
-      role: "assistant",
-      text: turn.assistant,
+      role: "user",
+      text: message,
       createdAt: new Date().toISOString(),
     });
-  }
-  if (turn.step !== fromStep || !turn.assistant) {
-    project.messages.push({
-      id: newId("msg"),
-      role: "assistant",
-      text: STEP_COPY[turn.step].prompt,
-      createdAt: new Date().toISOString(),
-    });
+    if (turn.assistant && turn.assistant !== STEP_COPY[turn.step].prompt) {
+      project.messages.push({
+        id: newId("msg"),
+        role: "assistant",
+        text: turn.assistant,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    if (turn.step !== fromStep || !turn.assistant) {
+      project.messages.push({
+        id: newId("msg"),
+        role: "assistant",
+        text: STEP_COPY[turn.step].prompt,
+        createdAt: new Date().toISOString(),
+      });
+    }
   }
   await saveProject(project);
 

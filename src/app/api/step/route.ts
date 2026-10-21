@@ -1,7 +1,6 @@
-import { STEP_COPY, isGuideStep } from "@/lib/guide";
+import { isGuideStep, normalizeStep } from "@/lib/guide";
 import { requireProject } from "@/lib/project";
 import { toPublic } from "@/lib/public-project";
-import { newId } from "@/lib/sanitize";
 import { jsonError, sameOrigin } from "@/lib/security";
 import { saveProject } from "@/lib/store";
 
@@ -18,13 +17,7 @@ export async function PATCH(request: Request) {
     return Response.json({ project: await toPublic(project, user) });
   }
 
-  project.step = body.step;
-  project.messages.push({
-    id: newId("msg"),
-    role: "assistant",
-    text: STEP_COPY[body.step].prompt,
-    createdAt: new Date().toISOString(),
-  });
+  project.step = normalizeStep(body.step);
   await saveProject(project);
 
   return Response.json({
