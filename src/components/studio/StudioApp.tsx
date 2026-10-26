@@ -10,7 +10,8 @@ import { CompletedView, mergeStudioPageTabs, type StudioPageRow } from "./Comple
 import { EmailGate } from "./EmailGate";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { DEFAULT_NEW_SECTION, type ComposePageId, type SectionEdit } from "@/lib/compose-pages";
+import { DEFAULT_NEW_SECTION, defaultComposePage, type ComposePageId, type SectionEdit } from "@/lib/compose-pages";
+import { isShopCategory } from "@/lib/shop";
 import type { PublicProject } from "@/lib/public-project";
 
 type Me = {
@@ -26,6 +27,7 @@ export function StudioApp() {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState("");
   const [unlock, setUnlock] = useState(false);
+  const [unlockIntent, setUnlockIntent] = useState<"files" | "membership">("files");
   const [clearing, setClearing] = useState(false);
   const [openingPages, setOpeningPages] = useState(false);
 
@@ -192,13 +194,25 @@ export function StudioApp() {
                 : current,
             )
           }
-          onUnlock={() => setUnlock(true)}
+          onUnlock={() => {
+            setUnlockIntent("files");
+            setUnlock(true);
+          }}
+          onNeedAuth={() => {
+            setUnlockIntent("membership");
+            setUnlock(true);
+          }}
+          onNeedMembership={() => {
+            setUnlockIntent("membership");
+            setUnlock(true);
+          }}
           onAuth={() => load()}
           onRefresh={() => load()}
         />
       )}
       <UnlockSheet
         open={unlock}
+        intent={unlockIntent}
         signedIn={!!me.user}
         onClose={() => setUnlock(false)}
         onRefresh={() => void load()}
@@ -221,6 +235,8 @@ function StudioStage({
   onUnlock,
   onAuth,
   onRefresh,
+  onNeedAuth,
+  onNeedMembership,
 }: {
   project: PublicProject;
   pages: StudioPageRow[];
@@ -235,11 +251,13 @@ function StudioStage({
   onUnlock: () => void;
   onAuth: () => Promise<void> | void;
   onRefresh: () => Promise<void> | void;
+  onNeedAuth: () => void;
+  onNeedMembership: () => void;
 }) {
   const onStudio = project.wizard === "done";
   const [canAnimate, setCanAnimate] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [composePage, setComposePage] = useState<ComposePageId>("home");
+  const [composePage, setComposePage] = useState<ComposePageId>(defaultComposePage(project.pattern?.id));
   const [sectionEdit, setSectionEdit] = useState<SectionEdit | null>(null);
   const wizardSnapshot = useRef(project);
 
@@ -252,12 +270,19 @@ function StudioStage({
 
   useEffect(() => {
     if (project.step !== "sections") {
-      setComposePage("home");
+      setComposePage(defaultComposePage(project.pattern?.id));
       setSectionEdit(null);
+    } else {
+      setComposePage((current) =>
+        project.pattern?.id === "commerce-clothing" && current === "home"
+          ? "new"
+          : current,
+      );
     }
-  }, [project.step]);
+  }, [project.step, project.pattern?.id]);
 
   async function addSection(pageId: ComposePageId, afterId: string) {
+    const shop = isShopCategory(pageId);
     const response = await fetch("/api/sections", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -265,6 +290,7 @@ function StudioStage({
         action: "add",
         pageId,
         afterId,
+        kind: shop ? "image" : "body",
         title: DEFAULT_NEW_SECTION.title,
         bodyText: DEFAULT_NEW_SECTION.body,
       }),
@@ -279,9 +305,33 @@ function StudioStage({
     setSectionEdit({
       pageId,
       mode: "edit",
-      kind: "body",
+      kind: shop ? "image" : "body",
       sectionId: data.sectionId,
+      itemId: shop ? data.sectionId : undefined,
     });
+  }
+
+  async function removeSection(pageId: ComposePageId, sectionId: string) {
+    const shop = isShopCategory(pageId);
+    const response = await fetch("/api/sections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "remove",
+        pageId,
+        sectionId,
+        itemId: shop ? sectionId : undefined,
+        kind: shop ? "image" : "body",
+      }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { project?: PublicProject };
+    if (!response.ok || !data.project) return;
+    onProject(data.project);
+    setSectionEdit((current) =>
+      current && current.pageId === pageId && (current.sectionId === sectionId || current.itemId === sectionId)
+        ? null
+        : current,
+    );
   }
 
   useEffect(() => {
@@ -351,6 +401,8 @@ function StudioStage({
                 onYourPages={onYourPages}
                 sectionEdit={sectionEdit}
                 onSectionEdit={setSectionEdit}
+                onNeedAuth={onNeedAuth}
+                onNeedMembership={onNeedMembership}
               />
               <PreviewStage
                 project={project}
@@ -362,6 +414,7 @@ function StudioStage({
                 onComposePage={setComposePage}
                 onSectionEdit={setSectionEdit}
                 onAddSection={(pageId, afterId) => void addSection(pageId, afterId)}
+                onRemoveSection={(pageId, sectionId) => void removeSection(pageId, sectionId)}
               />
             </>
           )}

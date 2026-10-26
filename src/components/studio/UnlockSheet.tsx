@@ -2,18 +2,20 @@
 
 import { useState } from "react";
 import { AuthForm } from "@/components/auth/AuthForm";
-import { PRICES } from "@/lib/config";
+import { LIMITS, PRICES } from "@/lib/config";
 
 export function UnlockSheet({
   open,
   onClose,
   signedIn,
   onRefresh,
+  intent = "files",
 }: {
   open: boolean;
   onClose: () => void;
   signedIn: boolean;
   onRefresh: () => void;
+  intent?: "files" | "membership";
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,15 +60,21 @@ export function UnlockSheet({
       <div className="w-full max-w-md border border-ink/10 bg-paper p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-[0.18em] text-muted">Unlock</p>
-            <h2 className="serif mt-2 text-3xl">Take the files</h2>
+            <p className="text-xs uppercase tracking-[0.18em] text-muted">
+              {intent === "membership" ? "Membership" : "Unlock"}
+            </p>
+            <h2 className="serif mt-2 text-3xl">
+              {intent === "membership" ? "Keep adding looks" : "Take the files"}
+            </h2>
           </div>
           <button type="button" onClick={onClose} className="text-sm text-muted">
             Close
           </button>
         </div>
         <p className="mt-3 text-sm leading-6 text-ink-soft">
-          The preview on the right is a printed image. HTML is generated on the server only after you pay.
+          {intent === "membership"
+            ? `Free accounts can add ${LIMITS.freeImageLimit} photos on a clothing page. A membership unlocks more photos, more pages, and keeps the page past 24 hours.`
+            : "The preview on the right is a printed image. HTML is generated on the server only after you pay."}
         </p>
         {!signedIn ? (
           <div className="mt-5">

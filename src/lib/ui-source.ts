@@ -1,4 +1,5 @@
-import { isPlaceholderPageName } from "./config";
+import { isPlaceholderPageName, LIMITS } from "./config";
+import { emptyShop } from "./shop";
 import { TEMPLATE_MOOD_ID, type FontMood, type HeaderStyle, type SectionType, type SiteSpec, type SiteTheme } from "./types";
 
 export type PatternFamily =
@@ -22,6 +23,7 @@ export type MarketPattern = {
   keywords: string[];
   headerStyle: HeaderStyle;
   font: FontMood;
+  fontId?: string;
   palette: Pick<SiteTheme, "bg" | "ink" | "accent" | "muted" | "mood">;
   cta: string;
   headline: (name: string) => string;
@@ -134,11 +136,23 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Hotel",
     family: "hospitality",
     market: "Luxury and city hotel pages",
-    look: "Mist ground, navy type, sea-glass accent, centered masthead.",
-    keywords: ["hotel", "stay", "suite", "concierge", "city hotel", "hospitality"],
+    look: "Near-black field, bone type, mint accent, centered masthead. Modern luxury.",
+    keywords: [
+      "hotel",
+      "stay",
+      "suite",
+      "concierge",
+      "city hotel",
+      "hospitality",
+      "luxury",
+      "boutique hotel",
+      "resort",
+      "modern hotel",
+    ],
     headerStyle: "centered",
-    font: "serif",
-    palette: { bg: "#e7eef2", ink: "#1c2a36", accent: "#3f7a73", muted: "#7d8b94", mood: "coast" },
+    font: "sans",
+    fontId: "inter-tight",
+    palette: { bg: "#111111", ink: "#f5f2eb", accent: "#9fe8b3", muted: "#8c8880", mood: "luxury" },
     cta: "Reserve",
     headline: (name) => `A night at ${name}`,
     sections: secs([
@@ -170,11 +184,12 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Restaurant",
     family: "food",
     market: "Fine dining and neighborhood restaurants",
-    look: "Kiln clay, serif, centered masthead, one button.",
+    look: "Near-black field, bone type, mint accent, centered masthead. Modern luxury dining.",
     keywords: ["restaurant", "dining", "chef", "bistro", "supper", "table", "menu"],
     headerStyle: "centered",
-    font: "serif",
-    palette: { bg: "#f0ddd0", ink: "#2a1810", accent: "#c45c26", muted: "#8b6a58", mood: "kiln" },
+    font: "sans",
+    fontId: "inter-tight",
+    palette: { bg: "#111111", ink: "#f5f2eb", accent: "#9fe8b3", muted: "#8c8880", mood: "luxury" },
     cta: "Reserve a table",
     headline: (name) => `A table at ${name}`,
     sections: secs([
@@ -350,7 +365,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Clothing",
     family: "commerce",
     market: "Apparel and clothing brand pages",
-    look: "Clean shop, sans type, product grid, bag in the header.",
+    look: "Burger menu, New / Women / Men, product grid. High end style look and feel.",
     keywords: ["clothing", "clothes", "apparel", "wear", "garment", "outfit", "wardrobe"],
     headerStyle: "minimal",
     font: "sans",
@@ -386,11 +401,12 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Spa",
     family: "wellness",
     market: "Spas and wellness houses",
-    look: "Sage ground, forest type, copper accent, serif.",
+    look: "Near-black field, bone type, mint accent, editorial stack. Modern luxury.",
     keywords: ["spa", "wellness", "massage", "bath", "sauna", "treatment"],
     headerStyle: "editorial",
-    font: "serif",
-    palette: { bg: "#e4eadc", ink: "#243026", accent: "#b5683a", muted: "#6d7a64", mood: "grove" },
+    font: "sans",
+    fontId: "inter-tight",
+    palette: { bg: "#111111", ink: "#f5f2eb", accent: "#9fe8b3", muted: "#8c8880", mood: "luxury" },
     cta: "Book a treatment",
     headline: (name) => `Quiet hours at ${name}`,
     sections: secs([
@@ -476,11 +492,12 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Wedding",
     family: "event",
     market: "Weddings and celebration pages",
-    look: "Cream paper, serif, centered masthead.",
+    look: "Near-black field, bone type, mint accent, centered masthead. Modern luxury.",
     keywords: ["wedding", "celebration", "invitation", "ceremony", "reception"],
     headerStyle: "centered",
-    font: "serif",
-    palette: { bg: "#f6efe6", ink: "#2a2218", accent: "#8b6914", muted: "#8a7d6d", mood: "paper" },
+    font: "sans",
+    fontId: "inter-tight",
+    palette: { bg: "#111111", ink: "#f5f2eb", accent: "#9fe8b3", muted: "#8c8880", mood: "luxury" },
     cta: "RSVP",
     headline: (name) => `${name}`,
     sections: secs([
@@ -546,6 +563,12 @@ export const MARKET_MOODS: MarketMood[] = [
     name: "Dark gallery",
     look: "Charcoal field, bone type, muted gold. Quiet rooms after hours.",
     palette: { bg: "#141210", ink: "#efe6d6", accent: "#c4a46a", muted: "#6b6458", mood: "night" },
+  },
+  {
+    id: "luxury-dark",
+    name: "Luxury dark",
+    look: "Near-black field, bone type, mint accent. Hotels, suites, and modern brands.",
+    palette: { bg: "#111111", ink: "#f5f2eb", accent: "#9fe8b3", muted: "#8c8880", mood: "luxury" },
   },
   {
     id: "coastal",
@@ -633,6 +656,7 @@ const TABS_BY_ID: Record<string, string[]> = {
   "product-developer": ["Product", "Docs", "Changelog"],
   "editorial-magazine": ["Features", "Archive", "Subscribe"],
   "editorial-museum": ["Exhibitions", "Visit", "About"],
+  "hospitality-hotel": ["Stay", "Suites", "About"],
   "food-restaurant": ["Menu", "Reserve", "Hours"],
   "food-wine": ["Wines", "Visit", "Shop"],
   "studio-photo": ["Work", "About", "Contact"],
@@ -696,6 +720,8 @@ export function applyPattern(spec: SiteSpec, pattern: MarketPattern): SiteSpec {
     purpose: pattern.name,
     patternId: pattern.id,
     navTabs: chrome.tabs,
+    navKind: pattern.id === "commerce-clothing" ? "burger" : "tabs",
+    shop: pattern.id === "commerce-clothing" ? spec.shop ?? emptyShop(LIMITS.shopStarterSlots) : undefined,
     showLogin: chrome.showLogin,
     showCheckout: chrome.showCheckout,
     theme: {
@@ -808,6 +834,13 @@ export const MARKET_FONTS: MarketFont[] = [
     stack: "Inter, Figtree, Helvetica Neue, sans-serif",
   },
   {
+    id: "inter-tight",
+    name: "Inter Tight",
+    look: "Compressed modern sans. Hotels, luxury, and modern brands.",
+    mood: "sans",
+    stack: "Inter Tight, Figtree, Helvetica Neue, sans-serif",
+  },
+  {
     id: "avenir",
     name: "Avenir",
     look: "Soft geometric sans. Hospitality and wellness.",
@@ -857,6 +890,10 @@ export function fontById(id: string | undefined): MarketFont | undefined {
 }
 
 export function defaultFontForPattern(pattern: MarketPattern): MarketFont {
+  if (pattern.fontId) {
+    const named = fontById(pattern.fontId);
+    if (named) return named;
+  }
   return MARKET_FONTS.find((font) => font.mood === pattern.font) ?? MARKET_FONTS[0];
 }
 

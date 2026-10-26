@@ -36,6 +36,7 @@ export type BriefIntent = {
 const MOOD_ALIASES: Array<[string[], string]> = [
   [["warm and paper", "paper-like", "letterpress", "ivory", "warm paper"], "warm-paper"],
   [["dark gallery", "darker", "charcoal", "night", "black background"], "dark-gallery"],
+  [["luxury dark", "luxury", "modern luxury", "boutique dark", "obsidian"], "luxury-dark"],
   [["coastal", "coast", "ocean", "sea-glass", "mist"], "coastal"],
   [["greenhouse", "sage", "garden", "grove"], "greenhouse"],
   [["cool and precise", "precise", "software-clean", "near-white"], "cool-product"],
@@ -49,6 +50,7 @@ const FONT_ALIASES: Array<[string[], string]> = [
   [["gill sans"], "gill-sans"],
   [["figtree"], "figtree"],
   [["inter"], "inter"],
+  [["inter tight"], "inter-tight"],
   [["avenir"], "avenir"],
   [["newsreader"], "newsreader"],
   [["georgia"], "georgia"],

@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Inter } from "next/font/google";
+import { Inter, Inter_Tight } from "next/font/google";
 import { APP_NAME } from "@/lib/config";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import "./globals.css";
 
 const sans = Inter({
   variable: "--font-inter",
+  subsets: ["latin"],
+});
+
+const tight = Inter_Tight({
+  variable: "--font-inter-tight",
   subsets: ["latin"],
 });
 
@@ -22,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme="dark"
       suppressHydrationWarning
-      className={`${sans.variable} h-full antialiased`}
+      className={`${sans.variable} ${tight.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-paper text-ink">
         <Script id="pb-theme" strategy="beforeInteractive">

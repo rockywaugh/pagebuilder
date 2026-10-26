@@ -18,6 +18,13 @@ export const EXAMPLES: ExampleItem[] = [
     blurb: "Deep charcoal field for galleries and product launches.",
   },
   {
+    id: "bg-suite",
+    kind: "background",
+    title: "Suite night",
+    tags: ["background", "dark", "hotel", "luxury", "modern", "mint"],
+    blurb: "Near-black field with a mint note. Hotels, suites, and modern brands.",
+  },
+  {
     id: "bg-moss",
     kind: "background",
     title: "Greenhouse",
@@ -114,6 +121,7 @@ export const EXAMPLES: ExampleItem[] = [
 const THEME_FROM_EXAMPLE: Record<string, Partial<SiteTheme>> = {
   "bg-linen": { bg: "#f3eadc", ink: "#1c1712", muted: "#8a7d6d" },
   "bg-ink": { bg: "#141210", ink: "#efe6d6", muted: "#6b6458" },
+  "bg-suite": { bg: "#111111", ink: "#f5f2eb", accent: "#9fe8b3", muted: "#8c8880" },
   "bg-moss": { bg: "#e4eadc", ink: "#243026", muted: "#6d7a64" },
   "bg-clay": { bg: "#f0ddd0", ink: "#2a1810", accent: "#c45c26", muted: "#8b6a58" },
   "bg-slate": { bg: "#e7eef2", ink: "#1c2a36", accent: "#3f7a73", muted: "#7d8b94" },

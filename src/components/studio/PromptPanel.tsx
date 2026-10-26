@@ -6,7 +6,9 @@ import { ImageAttachButton, uploadStudioImage } from "./ImageDropzone";
 import { AccessPanel } from "./AccessPanel";
 import { YourPagesButton } from "./YourPagesButton";
 import { suggestionsForEdit, type SectionEdit } from "@/lib/compose-pages";
+import { LIMITS } from "@/lib/config";
 import { nextStep, previousStep, STEP_COPY } from "@/lib/guide";
+import { isShopCategory } from "@/lib/shop";
 import type { ExampleItem, GuideStep } from "@/lib/types";
 import type { PublicProject } from "@/lib/public-project";
 
@@ -21,6 +23,8 @@ export function PromptPanel({
   onYourPages,
   sectionEdit = null,
   onSectionEdit,
+  onNeedAuth,
+  onNeedMembership,
 }: {
   project: PublicProject;
   onProject: (project: PublicProject) => void;
@@ -32,6 +36,8 @@ export function PromptPanel({
   onYourPages?: () => void;
   sectionEdit?: SectionEdit | null;
   onSectionEdit?: (edit: SectionEdit | null) => void;
+  onNeedAuth?: () => void;
+  onNeedMembership?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [draftTitle, setDraftTitle] = useState("");
@@ -41,6 +47,11 @@ export function PromptPanel({
   const [dropOver, setDropOver] = useState(false);
   const [examples, setExamples] = useState<ExampleItem[]>(project.examples ?? []);
   const [sectionCommitted, setSectionCommitted] = useState(false);
+  const [headerBaseline, setHeaderBaseline] = useState(project.headerStyle);
+  const [imageryBaseline, setImageryBaseline] = useState(project.backgroundAssetId ?? "");
+  const [imageryExampleBaseline, setImageryExampleBaseline] = useState(project.selectedExampleId ?? "");
+  const headerVisitRef = useRef("");
+  const imageryVisitRef = useRef("");
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -48,6 +59,19 @@ export function PromptPanel({
   const imageStep = project.step === "imagery";
   const headerStep = project.step === "header";
   const sectionsStep = project.step === "sections";
+  const shopCompose = project.compose.navKind === "burger";
+  const imageEdit = sectionsStep && sectionEdit?.kind === "image";
+  const headerVisit = headerStep ? `${project.id}:header` : "";
+  if (headerStep && headerVisitRef.current !== headerVisit) {
+    setHeaderBaseline(project.headerStyle);
+  }
+  headerVisitRef.current = headerVisit;
+  const imageryVisit = imageStep ? `${project.id}:imagery` : "";
+  if (imageStep && imageryVisitRef.current !== imageryVisit) {
+    setImageryBaseline(project.backgroundAssetId ?? "");
+    setImageryExampleBaseline(project.selectedExampleId ?? "");
+  }
+  imageryVisitRef.current = imageryVisit;
   const baseline =
     project.step === "name"
       ? project.placeholderName
@@ -60,16 +84,22 @@ export function PromptPanel({
     (project.step === "name" || project.step === "audience") &&
     draft.trim() === baseline.trim() &&
     baseline.trim() !== "";
+  const unchangedHeader = headerStep && project.headerStyle === headerBaseline;
+  const imageryPhotoDirty = imageStep && (project.backgroundAssetId ?? "") !== imageryBaseline;
+  const imageryExampleDirty = imageStep && (project.selectedExampleId ?? "") !== imageryExampleBaseline;
+  const imageryDirty = imageryPhotoDirty || imageryExampleDirty;
   const refineStep = project.step === "refine";
   const canSkip =
     refineStep ||
-    project.step === "imagery" ||
+    (imageStep && !imageryDirty) ||
     (sectionsStep && !sectionEdit) ||
-    unchangedPrefill;
+    unchangedPrefill ||
+    unchangedHeader;
   const hasDraft = Boolean(draft.trim());
   const hasSectionDraft =
     sectionEdit?.kind === "footer" ? hasDraft : Boolean(draft.trim() || draftTitle.trim());
-  const prior = previousStep(project.step);
+  const patternId = project.pattern?.id;
+  const prior = previousStep(project.step, patternId);
   const removing = sectionsStep && sectionEdit?.mode === "remove";
   const sectionHints = sectionsStep ? suggestionsForEdit(sectionEdit) : [];
   const showInput = !headerStep && (!sectionsStep || (!!sectionEdit && !removing));
@@ -82,22 +112,28 @@ export function PromptPanel({
   const submitLabel = sectionsStep
     ? removing
       ? "Remove"
-      : sectionEdit?.mode === "add"
-        ? "Add"
-        : sectionEdit
-          ? "Update"
-          : sectionCommitted
-            ? "Submit"
-            : "Skip"
-    : headerStep
-      ? "Submit"
-      : canSkip && (!hasDraft || unchangedPrefill)
-        ? "Skip"
-        : "Submit";
+      : imageEdit
+        ? "Done"
+        : sectionEdit?.mode === "add"
+          ? "Add"
+          : sectionEdit
+            ? "Update"
+            : sectionCommitted
+              ? "Submit"
+              : "Skip"
+    : canSkip && (!hasDraft || unchangedPrefill || unchangedHeader)
+      ? "Skip"
+      : "Submit";
   const submitDisabled =
     busy ||
-    (sectionsStep && !!sectionEdit && !removing && !hasSectionDraft) ||
-    (!sectionsStep && !headerStep && !hasDraft && !canSkip);
+    (sectionsStep && !!sectionEdit && !removing && !imageEdit && !hasSectionDraft) ||
+    (!sectionsStep && !headerStep && !imageStep && !hasDraft && !canSkip);
+  const promptText =
+    shopCompose && sectionsStep && !sectionEdit
+      ? "What belongs on this page? Click a slot in the preview to add a photo of a look."
+      : shopCompose && imageEdit
+        ? "Drop a photo into this slot. Looks are sized three or four across on larger screens."
+        : current.prompt;
 
   useEffect(() => {
     if (project.examples?.length) setExamples(project.examples);
@@ -127,6 +163,11 @@ export function PromptPanel({
     if (sectionEdit.mode === "remove") {
       setDraft("");
       setDraftTitle("");
+      return;
+    }
+    if (sectionEdit.kind === "image") {
+      setDraftTitle("");
+      setDraft("");
       return;
     }
     if (sectionEdit.mode === "add") {
@@ -190,6 +231,7 @@ export function PromptPanel({
           action: "remove",
           pageId: sectionEdit.pageId,
           sectionId: sectionEdit.sectionId,
+          itemId: sectionEdit.itemId,
         }),
       });
       const data = await response.json();
@@ -209,7 +251,7 @@ export function PromptPanel({
   }
 
   async function saveSection() {
-    if (!sectionEdit || !hasSectionDraft) return;
+    if (!sectionEdit || imageEdit || !hasSectionDraft) return;
     setBusy(true);
     setPending(sectionEdit.mode === "add" ? "Add" : "Update");
     setLocalError("");
@@ -252,6 +294,10 @@ export function PromptPanel({
         await removeSection();
         return;
       }
+      if (imageEdit) {
+        cancelSectionEdit();
+        return;
+      }
       if (sectionEdit) {
         await saveSection();
         return;
@@ -260,7 +306,7 @@ export function PromptPanel({
       setBusy(true);
       setPending(sectionCommitted ? "Submit" : "Skip");
       setLocalError("");
-      const ok = await goToStep(nextStep("sections"));
+      const ok = await goToStep(nextStep("sections", patternId));
       setBusy(false);
       setPending("");
       if (ok) onSectionEdit?.(null);
@@ -270,9 +316,20 @@ export function PromptPanel({
     if (headerStep) {
       if (busy) return;
       setBusy(true);
-      setPending("Submit");
+      setPending(unchangedHeader ? "Skip" : "Submit");
       setLocalError("");
-      await goToStep(nextStep("header"));
+      await goToStep(nextStep("header", patternId));
+      setBusy(false);
+      setPending("");
+      return;
+    }
+
+    if (imageStep && !text.trim()) {
+      if (busy) return;
+      setBusy(true);
+      setPending(imageryDirty ? "Submit" : "Skip");
+      setLocalError("");
+      await goToStep(nextStep("imagery", patternId));
       setBusy(false);
       setPending("");
       return;
@@ -357,12 +414,49 @@ export function PromptPanel({
     setExamples((data.project.examples ?? []).filter((item: ExampleItem) => item.kind === "background"));
   }
 
+  async function cancelDroppedPhoto() {
+    if (!imageryPhotoDirty || !project.backgroundAssetId || busy) return;
+    setBusy(true);
+    setLocalError("");
+    try {
+      const response = await fetch("/api/upload", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assetId: project.backgroundAssetId,
+          restoreAssetId: imageryBaseline || undefined,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.project) {
+        setLocalError(data.error || "That photo could not be removed.");
+        return;
+      }
+      onProject(data.project);
+      setExamples(data.project.examples ?? []);
+    } catch {
+      setLocalError("That photo could not be removed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleUploadError(result: { reason: string; needsAuth?: boolean; needsMembership?: boolean }) {
+    setLocalError(result.reason);
+    if (result.needsAuth) onNeedAuth?.();
+    if (result.needsMembership) onNeedMembership?.();
+  }
+
   async function onDropFile(file: File) {
     setBusy(true);
-    const result = await uploadStudioImage(file);
+    const extras =
+      imageEdit && isShopCategory(sectionEdit?.pageId)
+        ? { category: sectionEdit.pageId, itemId: sectionEdit.itemId || sectionEdit.sectionId }
+        : undefined;
+    const result = await uploadStudioImage(file, extras);
     setBusy(false);
     if (!result.ok) {
-      setLocalError(result.reason);
+      handleUploadError(result);
       return;
     }
     const data = result.data as { project?: PublicProject };
@@ -410,7 +504,7 @@ export function PromptPanel({
     );
   }
 
-  const visibleHints = sectionsStep ? sectionHints : project.suggestions;
+  const visibleHints = imageEdit ? [] : sectionsStep ? sectionHints : project.suggestions;
   const visibleExamples = headerStep
     ? examples.filter((item) => item.kind === "header")
     : imageStep
@@ -428,7 +522,7 @@ export function PromptPanel({
           />
           <article className="mr-6">
             <p className="mb-1 text-[10px] uppercase tracking-[0.16em] text-muted">PageBuilder</p>
-            <p className="serif text-xl leading-7">{current.prompt}</p>
+            <p className="serif text-xl leading-7">{promptText}</p>
             {project.pattern ? (
               <p className="mt-3 text-xs leading-5 text-muted">
                 Library: {project.pattern.name}
@@ -502,23 +596,23 @@ export function PromptPanel({
             void submit();
           }}
           onDragOver={(event) => {
-            if (!imageStep) return;
+            if (!imageStep && !imageEdit) return;
             event.preventDefault();
             setDropOver(true);
           }}
           onDragLeave={() => {
-            if (!imageStep) return;
+            if (!imageStep && !imageEdit) return;
             setDropOver(false);
           }}
           onDrop={(event) => {
-            if (!imageStep) return;
+            if (!imageStep && !imageEdit) return;
             event.preventDefault();
             setDropOver(false);
             const file = event.dataTransfer.files[0];
             if (file) void onDropFile(file);
           }}
-          className={`bg-paper ${showInput || removing ? "border px-3 pt-3 pb-2" : "pb-1"} ${
-            imageStep && dropOver ? "border-clay" : showInput || removing ? "border-ink/20" : ""
+          className={`bg-paper ${showInput || removing || imageEdit ? "border px-3 pt-3 pb-2" : "pb-1"} ${
+            (imageStep || imageEdit) && dropOver ? "border-clay" : showInput || removing || imageEdit ? "border-ink/20" : ""
           }`}
         >
           {removing ? (
@@ -526,7 +620,17 @@ export function PromptPanel({
               Remove {removeTitle ? `“${removeTitle}”` : "this section"} from the page?
             </p>
           ) : null}
-          {showInput ? (
+          {imageEdit ? (
+            <p className="min-h-[72px] text-sm leading-6 text-ink-soft">
+              Drop a JPEG, PNG, or WebP onto this prompt to fill the selected slot.
+              {signedIn && !project.entitlements.membership
+                ? ` Free accounts can add ${LIMITS.freeImageLimit} photos.`
+                : !signedIn
+                  ? " Create an account to add photos."
+                  : ""}
+            </p>
+          ) : null}
+          {showInput && !imageEdit ? (
             <>
               {sectionsStep && sectionEdit && sectionEdit.kind !== "footer" ? (
                 <input
@@ -569,10 +673,16 @@ export function PromptPanel({
               />
             </>
           ) : null}
-          <div className={`${showInput || removing ? "mt-2" : ""} flex items-center justify-between gap-2`}>
-            {imageStep ? (
+          <div className={`${showInput || removing || imageEdit ? "mt-2" : ""} flex items-center justify-between gap-2`}>
+            {imageStep || imageEdit ? (
               <ImageAttachButton
                 disabled={busy}
+                extras={
+                  imageEdit && isShopCategory(sectionEdit?.pageId)
+                    ? { category: sectionEdit.pageId, itemId: sectionEdit.itemId || sectionEdit.sectionId }
+                    : undefined
+                }
+                onError={handleUploadError}
                 onUploaded={(payload) => {
                   const data = payload as { project?: PublicProject };
                   if (data.project) onProject(data.project);
@@ -601,6 +711,16 @@ export function PromptPanel({
                   Back
                 </button>
               ) : null}
+              {imageryPhotoDirty ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void cancelDroppedPhoto()}
+                  className="border border-ink/20 px-4 py-2 text-sm disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+              ) : null}
               <button
                 type="submit"
                 disabled={submitDisabled}
@@ -626,17 +746,29 @@ export function PromptPanel({
         </form>
         {imageStep ? (
           <p className="mt-2 text-[11px] text-muted">
-            Drop a JPEG, PNG, or WebP onto the prompt. 640×400 min, 4 MB max, public-safe images only.
+            {imageryPhotoDirty
+              ? "That photo is the page background. Cancel removes it. Submit keeps it."
+              : imageryExampleDirty
+                ? "That background is selected. Submit keeps it."
+                : "Drop a JPEG, PNG, or WebP onto the prompt. 640×400 min. Large photos are resized to fit."}
           </p>
         ) : sectionsStep ? (
           <p className="mt-2 text-[11px] text-muted">
             {sectionEdit
               ? sectionEdit.mode === "remove"
                 ? "Cancel keeps the section. Remove takes it off the page."
-                : sectionEdit.kind === "footer"
-                  ? "Change the closing line, then update."
-                  : "Change the header and the text beneath it, then update."
-              : "Click a section in the preview to change it, or skip if this page already has what it needs."}
+                : sectionEdit.kind === "image"
+                  ? signedIn
+                    ? project.entitlements.membership
+                      ? "That photo fills the selected slot. A category can hold 32 looks."
+                      : `Free accounts can add ${LIMITS.freeImageLimit} photos. Membership unlocks more.`
+                    : "Create an account to add photos to this page."
+                  : sectionEdit.kind === "footer"
+                    ? "Change the closing line, then update."
+                    : "Change the header and the text beneath it, then update."
+              : shopCompose
+                ? "Click a slot in the preview to add a photo. Skip when this category has what it needs."
+                : "Click a section in the preview to change it, or skip if this page already has what it needs."}
           </p>
         ) : headerStep ? (
           <p className="mt-2 text-[11px] text-muted">Pick a header style, then submit to add photos.</p>

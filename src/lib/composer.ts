@@ -107,7 +107,7 @@ export function applyUserTurn(
   step = normalizeStep(step);
   if (options?.skip || /^skip$/i.test(text)) {
     if (step === "refine") {
-      const next = options?.advance === false ? step : nextStep(step);
+      const next = options?.advance === false ? step : nextStep(step, spec.patternId);
       return {
         spec,
         step: next,
@@ -125,7 +125,7 @@ export function applyUserTurn(
         confident: true,
       };
     }
-    const next = options?.advance === false ? step : nextStep(step);
+    const next = options?.advance === false ? step : nextStep(step, spec.patternId);
     return {
       spec,
       step: next,
@@ -144,9 +144,9 @@ export function applyUserTurn(
     };
     return {
       spec: next,
-      step: options?.advance === false ? step : step === "imagery" ? nextStep(step) : step,
+      step: options?.advance === false ? step : step === "imagery" ? nextStep(step, spec.patternId) : step,
       assistant: `Using ${exampleId.replace("-", " ")}. The plate is reprinting on the right.`,
-      suggestions: STEP_COPY[options?.advance === false || step !== "imagery" ? step : nextStep(step)].hints,
+      suggestions: STEP_COPY[options?.advance === false || step !== "imagery" ? step : nextStep(step, spec.patternId)].hints,
       exampleId,
       confident: true,
     };
@@ -168,7 +168,7 @@ export function applyUserTurn(
   }
 
   let nextSpec = { ...spec, theme: { ...spec.theme }, hero: { ...spec.hero } };
-  let next: GuideStep = nextStep(step);
+  let next: GuideStep = nextStep(step, spec.patternId);
   let assistant = "";
 
   switch (step) {
@@ -229,7 +229,10 @@ export function applyUserTurn(
       nextSpec = applyBrief(nextSpec, intent);
       const summary = describeBrief(intent);
       if (step === "name" && intent.name && !summary.replace(`“${intent.name}”`, "").trim()) {
-        assistant = `“${nextSpec.name}” is on the masthead. Who is this for?`;
+        assistant =
+          next === "audience"
+            ? `“${nextSpec.name}” is on the masthead. Who is this for?`
+            : `“${nextSpec.name}” is on the masthead.`;
       } else if (step === "audience" && intent.audience && !describeBrief({ ...intent, audience: undefined })) {
         assistant = "Who it is for is set. How should the page feel?";
       } else if (step === "imagery" && !briefApplied(intent)) {
@@ -363,7 +366,10 @@ function quoteFontStack(stack: string): string {
 export function fontStack(spec: Pick<SiteSpec, "theme" | "fontId"> | FontMood): string {
   if (typeof spec !== "string") {
     const named = fontById(spec.fontId);
-    if (named) return quoteFontStack(named.stack);
+    if (named) {
+      const stack = quoteFontStack(named.stack);
+      return named.id === "inter-tight" ? `var(--font-inter-tight), ${stack}` : stack;
+    }
     spec = spec.theme.font;
   }
   if (spec === "sans") return quoteFontStack("Figtree, Helvetica Neue, Helvetica, sans-serif");

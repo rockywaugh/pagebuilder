@@ -1,5 +1,6 @@
 import { currentUser } from "@/lib/auth";
 import { isDemoPayments } from "@/lib/config";
+import { keepPagesForMember } from "@/lib/guest";
 import { requireProject } from "@/lib/project";
 import { jsonError, sameOrigin } from "@/lib/security";
 import { saveProject, saveUser } from "@/lib/store";
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
     until.setMonth(until.getMonth() + 1);
     user.membershipUntil = until.toISOString();
     await saveUser(user);
+    await keepPagesForMember(user.id);
   } else if (body?.kind === "hostedLogin") {
     if (!user.membership) {
       return jsonError("Start a membership before adding hosted login.", 402, {

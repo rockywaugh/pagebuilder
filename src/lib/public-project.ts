@@ -1,9 +1,10 @@
 import { isPlaceholderPageName } from "./config";
 import { editorTabs, withExtraPages, type ComposePageId } from "./compose-pages";
+import { isShopSpec, SHOP_CATEGORY_IDS, SHOP_CATEGORY_LABELS, withShop } from "./shop";
 import { EXAMPLES } from "./examples-catalog";
 import { fontStack } from "./composer";
 import { entitlementsFor, listProjectsForOwner } from "./store";
-import { STEPS, STEP_COPY } from "./guide";
+import { STEP_COPY, stepsFor } from "./guide";
 import { siteLoginPath, sitePath } from "./site-url";
 import { fontById, moodById, patternById, patternChrome } from "./ui-source";
 import type {
@@ -31,6 +32,11 @@ export type ComposePreview = {
   navTabs: string[];
   showLogin: boolean;
   showCheckout: boolean;
+  navKind: "tabs" | "burger";
+  shop?: {
+    category: "new" | "women" | "men";
+    items: Array<{ id: string; imageId?: string; caption?: string; src: string | null }>;
+  }[];
   pages: Array<{
     id: ComposePageId;
     label: string;
@@ -44,7 +50,8 @@ function composePreview(spec: SiteSpec): ComposePreview {
   const chrome = pattern
     ? patternChrome(pattern)
     : { tabs: ["Home", "About", "Contact"], showLogin: true, showCheckout: false };
-  const tabs = editorTabs(ready.navTabs?.length ? ready.navTabs : chrome.tabs);
+  const tabs = editorTabs(ready.navTabs?.length ? ready.navTabs : chrome.tabs, ready.patternId);
+  const shopReady = isShopSpec(ready) ? withShop(ready) : ready;
   return {
     name: ready.name,
     audience: ready.audience,
@@ -57,11 +64,33 @@ function composePreview(spec: SiteSpec): ComposePreview {
     navTabs: tabs,
     showLogin: ready.showLogin ?? chrome.showLogin,
     showCheckout: ready.showCheckout ?? chrome.showCheckout,
-    pages: [
-      { id: "home", label: "Home", sections: ready.sections },
-      { id: "about", label: "About", sections: ready.extraPages!.about },
-      { id: "contact", label: "Contact", sections: ready.extraPages!.contact },
-    ],
+    navKind: isShopSpec(ready) ? "burger" : "tabs",
+    shop: shopReady.shop
+      ? SHOP_CATEGORY_IDS.map((category) => ({
+          category,
+          items: shopReady.shop!.categories[category].map((item) => ({
+            ...item,
+            src: item.imageId ? `/api/assets/${item.imageId}` : null,
+          })),
+        }))
+      : undefined,
+    pages: shopReady.shop
+      ? SHOP_CATEGORY_IDS.map((category) => ({
+          id: category,
+          label: SHOP_CATEGORY_LABELS[category],
+          sections: shopReady.shop!.categories[category].map((item) => ({
+            id: item.id,
+            type: "gallery" as const,
+            title: item.caption || "Look",
+            body: "",
+            imageId: item.imageId,
+          })),
+        }))
+      : [
+          { id: "home", label: "Home", sections: ready.sections },
+          { id: "about", label: "About", sections: ready.extraPages!.about },
+          { id: "contact", label: "Contact", sections: ready.extraPages!.contact },
+        ],
   };
 }
 
@@ -88,6 +117,10 @@ function selectedHeaderExample(style: HeaderStyle): string {
   )[style];
 }
 
+function backgroundExampleId(id?: string): string | undefined {
+  return id?.startsWith("bg-") ? id : undefined;
+}
+
 export type PublicProject = {
   id: string;
   step: Project["step"];
@@ -105,6 +138,7 @@ export type PublicProject = {
   audience: string;
   placeholderName: boolean;
   headerStyle: HeaderStyle;
+  backgroundAssetId: string | null;
   compose: ComposePreview;
   suggestions: string[];
   examples?: ExampleItem[];
@@ -137,8 +171,11 @@ export async function toPublic(
     id: project.id,
     step: project.step,
     stepTitle: STEP_COPY[project.step].title,
-    stepIndex: project.step === "complete" ? STEPS.length : Math.max(1, STEPS.indexOf(project.step) + 1),
-    stepCount: STEPS.length,
+    stepIndex:
+      project.step === "complete"
+        ? stepsFor(project.spec.patternId).length
+        : Math.max(1, stepsFor(project.spec.patternId).indexOf(project.step) + 1),
+    stepCount: stepsFor(project.spec.patternId).length,
     wizard: wizardStage(project),
     resumeStudio: !!project.resumeStudio,
     messages: project.messages,
@@ -149,13 +186,16 @@ export async function toPublic(
     audience: project.spec.audience,
     placeholderName: isPlaceholderPageName(project.spec.name),
     headerStyle: project.spec.theme.headerStyle,
+    backgroundAssetId: project.spec.backgroundAssetId ?? null,
     compose: composePreview(project.spec),
     suggestions: extras?.suggestions ?? STEP_COPY[project.step].hints,
     examples: defaultExamples(project, extras?.examples),
     selectedExampleId:
       project.step === "header"
         ? selectedHeaderExample(project.spec.theme.headerStyle)
-        : project.exampleBrowse?.selectedId,
+        : project.step === "imagery"
+          ? backgroundExampleId(project.exampleBrowse?.selectedId)
+          : project.exampleBrowse?.selectedId,
     loginFeature: project.loginFeature ?? null,
     publishedSlug: project.publishedSlug,
     publishedUrl: project.publishedSlug ? sitePath(project.publishedSlug) : null,

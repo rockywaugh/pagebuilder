@@ -23,6 +23,18 @@ export type LoginFeature = "none" | "code" | "hosted";
 export type HeaderStyle = "centered" | "split" | "editorial" | "minimal";
 export type FontMood = "serif" | "sans" | "display";
 export type SectionType = "story" | "features" | "gallery" | "quote" | "visit";
+export type NavKind = "tabs" | "burger";
+export type ShopCategoryId = "new" | "women" | "men";
+
+export type ShopItem = {
+  id: string;
+  imageId?: string;
+  caption?: string;
+};
+
+export type ShopCatalog = {
+  categories: Record<ShopCategoryId, ShopItem[]>;
+};
 
 export type SiteTheme = {
   mood: string;
@@ -40,6 +52,17 @@ export function themeRuleWeight(theme: Pick<SiteTheme, "ruleWeight"> | undefined
   const n = theme?.ruleWeight;
   if (typeof n !== "number" || !Number.isFinite(n)) return 1;
   return Math.min(8, Math.max(1, Math.round(n)));
+}
+
+export function themeCta(theme: Pick<SiteTheme, "mood" | "bg" | "ink" | "accent">): {
+  fill: string;
+  color: string;
+  radius: number;
+} {
+  if (theme.mood === "luxury") {
+    return { fill: theme.ink, color: theme.bg, radius: 999 };
+  }
+  return { fill: theme.accent, color: theme.bg, radius: 0 };
 }
 
 export type SiteSection = {
@@ -72,6 +95,8 @@ export type SiteSpec = {
   moodId?: string;
   fontId?: string;
   navTabs?: string[];
+  navKind?: NavKind;
+  shop?: ShopCatalog;
   showLogin?: boolean;
   showCheckout?: boolean;
 };
@@ -104,6 +129,8 @@ export type Entitlements = {
   deploySlots: number;
   pageCount: number;
   pageLimit: number;
+  imageCount: number;
+  imageLimit: number;
 };
 
 export type Project = {

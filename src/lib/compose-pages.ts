@@ -1,28 +1,36 @@
+import { isShopCategory } from "./shop";
 import { newId } from "./sanitize";
 import type { SiteSection, SiteSpec } from "./types";
 
-export type ComposePageId = "home" | "about" | "contact";
+export type ComposePageId = "home" | "about" | "contact" | "new" | "women" | "men";
 
 export type SectionEdit = {
   pageId: ComposePageId;
   mode: "edit" | "add" | "remove";
-  kind: "body" | "footer";
+  kind: "body" | "footer" | "image";
   sectionId?: string;
   afterId?: string;
+  itemId?: string;
 };
 
 export function pageForTab(tab: string): ComposePageId {
   const hay = tab.toLowerCase();
+  if (isShopCategory(hay)) return hay;
   if (/\babout|mission|people\b/.test(hay)) return "about";
   if (/\bcontact|visit|hours|book|reserve\b/.test(hay)) return "contact";
   return "home";
 }
 
-export function editorTabs(tabs: string[]): string[] {
+export function editorTabs(tabs: string[], patternId?: string): string[] {
+  if (patternId === "commerce-clothing") return ["New", "Women", "Men"];
   const next = [...tabs];
   if (!next.some((tab) => /about/i.test(tab))) next.push("About");
   if (!next.some((tab) => /\bcontact|visit\b/i.test(tab))) next.push("Contact");
   return next;
+}
+
+export function defaultComposePage(patternId?: string): ComposePageId {
+  return patternId === "commerce-clothing" ? "new" : "home";
 }
 
 export const DEFAULT_NEW_SECTION = {

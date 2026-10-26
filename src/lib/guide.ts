@@ -15,6 +15,16 @@ export const STEPS: GuideStep[] = [
 
 export const ALL_STEPS: GuideStep[] = [...STEPS, "complete"];
 
+/** Steps a template does not ask. Add to this map as each pattern gets a tighter path. */
+const OMITTED_STEPS: Partial<Record<string, GuideStep[]>> = {
+  "commerce-clothing": ["audience"],
+};
+
+export function stepsFor(patternId?: string | null): GuideStep[] {
+  const omitted = new Set(OMITTED_STEPS[patternId ?? ""] ?? []);
+  return STEPS.filter((step) => !omitted.has(step));
+}
+
 export const STEP_COPY: Record<
   GuideStep,
   { title: string; prompt: string; hints: string[] }
@@ -48,6 +58,7 @@ export const STEP_COPY: Record<
     hints: [
       "Warm and paper-like",
       "Dark gallery",
+      "Luxury dark",
       "Coastal",
       "Greenhouse",
       "Cool and precise",
@@ -61,6 +72,7 @@ export const STEP_COPY: Record<
     prompt: "Which font should the page use?",
     hints: [
       "Inter",
+      "Inter Tight",
       "Helvetica Neue",
       "Figtree",
       "Newsreader",
@@ -82,7 +94,7 @@ export const STEP_COPY: Record<
   imagery: {
     title: "Imagery",
     prompt:
-      "Choose a background or a photo for the page. Drop in your own photos — JPEG, PNG, or WebP, sharp, and suitable for a public page.",
+      "Choose a background and a photo for the page. Drop in your own photos — JPEG, PNG, or WebP, sharp, and suitable for a public page.",
     hints: ["Browse backgrounds", "I will add photos next", "Skip images for now"],
   },
   copy: {
@@ -118,21 +130,35 @@ export function normalizeStep(step: GuideStep): GuideStep {
   return step === "copy" ? "refine" : step;
 }
 
-export function nextStep(step: GuideStep): GuideStep {
+export function nextStep(step: GuideStep, patternId?: string | null): GuideStep {
   if (step === "complete") return "complete";
   if (step === "access") return "complete";
-  if (step === "copy") return "refine";
-  const index = STEPS.indexOf(step);
-  if (index === -1) return "access";
-  return STEPS[Math.min(index + 1, STEPS.length - 1)];
+  if (step === "copy") return nextStep("refine", patternId);
+  const steps = stepsFor(patternId);
+  const index = steps.indexOf(step);
+  if (index !== -1) return steps[Math.min(index + 1, steps.length - 1)];
+  const canonical = STEPS.indexOf(normalizeStep(step));
+  const after = STEPS.slice(canonical + 1).find((item) => steps.includes(item));
+  return after ?? "access";
 }
 
-export function previousStep(step: GuideStep): GuideStep | null {
-  if (step === "complete") return "access";
-  if (step === "copy") return "imagery";
-  const index = STEPS.indexOf(step);
-  if (index <= 0) return null;
-  return STEPS[index - 1];
+export function previousStep(step: GuideStep, patternId?: string | null): GuideStep | null {
+  if (step === "complete") return previousStep("access", patternId);
+  if (step === "copy") return previousStep("refine", patternId);
+  const steps = stepsFor(patternId);
+  const index = steps.indexOf(step);
+  if (index > 0) return steps[index - 1];
+  if (index === 0) return null;
+  const canonical = STEPS.indexOf(normalizeStep(step));
+  return [...STEPS.slice(0, Math.max(canonical, 0))].reverse().find((item) => steps.includes(item)) ?? null;
+}
+
+export function coerceStep(step: GuideStep, patternId?: string | null): GuideStep {
+  if (step === "complete") return "complete";
+  const normalized = normalizeStep(step);
+  const steps = stepsFor(patternId);
+  if (steps.includes(normalized)) return normalized;
+  return nextStep(normalized, patternId);
 }
 
 export function isGuideStep(value: string): value is GuideStep {

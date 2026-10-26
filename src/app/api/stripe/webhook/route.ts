@@ -1,4 +1,5 @@
 import { stripeClient } from "@/lib/stripe";
+import { keepPagesForMember } from "@/lib/guest";
 import { findUserById, loadProject, saveProject, saveUser } from "@/lib/store";
 import { jsonError } from "@/lib/security";
 
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
         user.membershipUntil = until.toISOString();
         if (typeof session.customer === "string") user.stripeCustomerId = session.customer;
         await saveUser(user);
+        await keepPagesForMember(user.id);
       }
     }
     if (kind === "deploy" && userId) {

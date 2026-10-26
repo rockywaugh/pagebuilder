@@ -1,5 +1,5 @@
 import { fingerprintGuest, readSession, writeSession } from "@/lib/auth";
-import { guestExpiry, resumeUrlFor, upsertGuestToken } from "@/lib/guest";
+import { guestExpiry, resumeUrlFor, sendJoinOrLoseEmail, upsertGuestToken } from "@/lib/guest";
 import { createProject, requireProject } from "@/lib/project";
 import { isValidEmail } from "@/lib/sanitize";
 import { jsonError, sameOrigin } from "@/lib/security";
@@ -30,6 +30,11 @@ export async function POST(request: Request) {
       resumeToken: token.token,
       projectId: project.id,
     });
+    await sendJoinOrLoseEmail({
+      email,
+      token: token.token,
+      pageName: project.spec.name || "Your page",
+    });
     return Response.json({
       ok: true,
       project: await toPublic(project, null),
@@ -49,6 +54,11 @@ export async function POST(request: Request) {
     projectId: project.id,
     email,
     resumeToken: token.token,
+  });
+  await sendJoinOrLoseEmail({
+    email,
+    token: token.token,
+    pageName: project.spec.name || "Your page",
   });
 
   return Response.json({

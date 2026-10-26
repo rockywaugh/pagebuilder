@@ -79,6 +79,28 @@ function skinRatio(rgb: Buffer, width: number, height: number): number {
   return skin / total;
 }
 
+async function slimToWebp(bytes: Buffer): Promise<Buffer> {
+  const widths = [IMAGE_RULES.outputMaxWidth, 1280, 1024];
+  const qualities = [82, 72, 62];
+  let last = Buffer.alloc(0);
+  for (const width of widths) {
+    for (const quality of qualities) {
+      last = await sharp(bytes)
+        .rotate()
+        .resize({
+          width,
+          height: width,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality })
+        .toBuffer();
+      if (last.byteLength <= IMAGE_RULES.maxBytes) return last;
+    }
+  }
+  return last;
+}
+
 export function filenameAllowed(name: string): boolean {
   const lower = name.toLowerCase();
   if (IMAGE_NAME_BLOCK.some((term) => lower.includes(term))) return false;
@@ -96,8 +118,8 @@ export async function inspectImage(
     };
   }
 
-  if (bytes.byteLength > IMAGE_RULES.maxBytes) {
-    return { ok: false, reason: "Images must be 4 MB or smaller." };
+  if (bytes.byteLength > IMAGE_RULES.uploadMaxBytes) {
+    return { ok: false, reason: "That photo is too large to upload. Use a file under 16 MB." };
   }
   if (bytes.byteLength < IMAGE_RULES.minBytes) {
     return {
@@ -129,11 +151,8 @@ export async function inspectImage(
       reason: `Photos need to be at least ${IMAGE_RULES.minWidth}×${IMAGE_RULES.minHeight}.`,
     };
   }
-  if (width > IMAGE_RULES.maxWidth || height > IMAGE_RULES.maxHeight) {
-    return {
-      ok: false,
-      reason: `Photos cannot be larger than ${IMAGE_RULES.maxWidth}×${IMAGE_RULES.maxHeight}.`,
-    };
+  if (width > IMAGE_RULES.maxWidth || height > IMAGE_RULES.maxHeight || width * height > IMAGE_RULES.maxPixels) {
+    return { ok: false, reason: "That photo is too large to process. Try a smaller original." };
   }
 
   const sample = await sharp(bytes)
@@ -166,11 +185,10 @@ export async function inspectImage(
     };
   }
 
-  const webp = await sharp(bytes)
-    .rotate()
-    .resize({ width: IMAGE_RULES.outputMaxWidth, withoutEnlargement: true })
-    .webp({ quality: 82 })
-    .toBuffer();
+  const webp = await slimToWebp(bytes);
+  if (webp.byteLength > IMAGE_RULES.maxBytes) {
+    return { ok: false, reason: "We could not compress that photo small enough. Try a simpler image." };
+  }
 
   const outMeta = await sharp(webp).metadata();
 

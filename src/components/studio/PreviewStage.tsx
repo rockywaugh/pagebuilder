@@ -1,5 +1,6 @@
 "use client";
 
+import { CyclingPreview } from "./CyclingPreview";
 import { InteractivePreview } from "./InteractivePreview";
 import type { ComposePageId, SectionEdit } from "@/lib/compose-pages";
 import type { PublicProject } from "@/lib/public-project";
@@ -36,6 +37,7 @@ export function PreviewStage({
   onComposePage,
   onSectionEdit,
   onAddSection,
+  onRemoveSection,
 }: {
   project: PublicProject;
   locked: boolean;
@@ -46,6 +48,7 @@ export function PreviewStage({
   onComposePage?: (page: ComposePageId) => void;
   onSectionEdit?: (edit: SectionEdit | null) => void;
   onAddSection?: (pageId: ComposePageId, afterId: string) => void;
+  onRemoveSection?: (pageId: ComposePageId, sectionId: string) => void;
 }) {
   const interactive = project.step === "sections" && !!project.compose;
 
@@ -76,7 +79,10 @@ export function PreviewStage({
                     }}
                     onEdit={(next) => onSectionEdit?.(next)}
                     onAdd={onAddSection}
+                    onRemove={onRemoveSection}
                   />
+                ) : project.compose ? (
+                  <CyclingPreview key={`${project.id}-${project.previewRevision}`} compose={project.compose} />
                 ) : (
                   <img
                     src={`/api/preview?v=${project.previewRevision}`}
@@ -95,24 +101,40 @@ export function PreviewStage({
           {empty
             ? "An empty frame until the first answer. Then this side shows a picture of the page, not HTML."
             : interactive
-              ? "Click a section, the footer, or About and Contact to change what belongs on the page."
-              : "This is a picture of the page. View Source will not reveal the HTML."}
+              ? project.compose.navKind === "burger"
+              ? "Open the menu for New, Women, and Men. Click a slot to add a photo."
+              : "Click a section, the footer, or About and Contact to change what belongs on the page."
+              : "This preview cycles through the menus. View Source will not reveal the HTML."}
         </p>
-        {empty ? null : locked ? (
-          <button
-            type="button"
-            onClick={onUnlock}
-            className="ml-auto shrink-0 bg-ink px-3 py-2 text-xs text-[var(--paper)]"
-          >
-            Unlock files
-          </button>
-        ) : (
-          <a
-            href="/api/export"
-            className="ml-auto shrink-0 bg-ink px-3 py-2 text-xs text-[var(--paper)]"
-          >
-            Download HTML
-          </a>
+        {empty ? null : (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                window.open(
+                  `/api/preview/html?v=${project.previewRevision}`,
+                  "pagebuilder-live-view",
+                  "noopener,noreferrer,width=1280,height=840",
+                );
+              }}
+              className="border border-ink/20 px-3 py-2 text-xs"
+            >
+              Live View
+            </button>
+            {locked ? (
+              <button
+                type="button"
+                onClick={onUnlock}
+                className="bg-ink px-3 py-2 text-xs text-[var(--paper)]"
+              >
+                Unlock files
+              </button>
+            ) : (
+              <a href="/api/export" className="bg-ink px-3 py-2 text-xs text-[var(--paper)]">
+                Download HTML
+              </a>
+            )}
+          </div>
         )}
       </div>
     </section>

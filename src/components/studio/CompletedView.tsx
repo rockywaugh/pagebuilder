@@ -394,7 +394,7 @@ export function CompletedView({
                 <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
                   This page is finished. Pull the files or open them in the browser. We emailed a return link
                   {project.guestEmail ? ` to ${project.guestEmail}` : ""} so you can come back later and create
-                  an account. Guest pages are removed after {LIMITS.guestTtlDays} days.
+                  an account. Guest pages are removed after {LIMITS.guestTtlHours} hours.
                 </p>
                 {resumeUrl ? (
                   <p className="mt-3 text-sm text-ink-soft">

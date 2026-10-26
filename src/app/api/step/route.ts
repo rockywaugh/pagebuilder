@@ -1,4 +1,4 @@
-import { isGuideStep, normalizeStep } from "@/lib/guide";
+import { coerceStep, isGuideStep, normalizeStep } from "@/lib/guide";
 import { requireProject } from "@/lib/project";
 import { toPublic } from "@/lib/public-project";
 import { jsonError, sameOrigin } from "@/lib/security";
@@ -17,7 +17,7 @@ export async function PATCH(request: Request) {
     return Response.json({ project: await toPublic(project, user) });
   }
 
-  project.step = normalizeStep(body.step);
+  project.step = coerceStep(normalizeStep(body.step), project.spec.patternId);
   await saveProject(project);
 
   return Response.json({

@@ -1,6 +1,6 @@
 import { LIMITS } from "./config";
 import { blankSpec } from "./composer";
-import { normalizeStep } from "./guide";
+import { coerceStep, normalizeStep } from "./guide";
 import { newId } from "./sanitize";
 import {
   entitlementsFor,
@@ -9,7 +9,17 @@ import {
   saveProject,
 } from "./store";
 import { currentUser, fingerprintGuest, readSession, writeSession } from "./auth";
+import { guestExpiry } from "./guest";
 import type { ChatMessage, Project } from "./types";
+
+function withNonMemberExpiry(project: Project, membership: boolean | undefined) {
+  if (membership) {
+    project.expiresAt = null;
+    return project;
+  }
+  project.expiresAt = project.expiresAt ?? guestExpiry();
+  return project;
+}
 
 function welcomeMessage(): ChatMessage {
   return {
@@ -45,7 +55,7 @@ export async function requireProject() {
 
   if (!session) {
     const guestId = fingerprintGuest();
-    const project = createProject(guestId, user?.id ?? null);
+    const project = withNonMemberExpiry(createProject(guestId, user?.id ?? null), user?.membership);
     await saveProject(project);
     session = {
       sub: user?.id ?? guestId,
@@ -60,7 +70,7 @@ export async function requireProject() {
   let project = await loadProject(session.projectId);
   if (!project) {
     const guestId = session.guestId || fingerprintGuest();
-    project = createProject(guestId, user?.id ?? null);
+    project = withNonMemberExpiry(createProject(guestId, user?.id ?? null), user?.membership);
     await saveProject(project);
     session = { ...session, projectId: project.id, guestId };
     await writeSession(session);
@@ -68,6 +78,11 @@ export async function requireProject() {
 
   if (project.step === "copy") {
     project.step = normalizeStep(project.step);
+    await saveProject(project);
+  }
+  const nextStepId = coerceStep(project.step, project.spec.patternId);
+  if (nextStepId !== project.step) {
+    project.step = nextStepId;
     await saveProject(project);
   }
 

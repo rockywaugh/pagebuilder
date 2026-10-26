@@ -3,6 +3,7 @@ import path from "node:path";
 import { LIMITS, publicAppUrl } from "./config";
 import { unpublishProject } from "./published";
 import { newId } from "./sanitize";
+import { findUserById, listProjectsForOwner } from "./store";
 import { deleteProject, listAllProjects, saveProject } from "./store";
 import type { Project } from "./types";
 
@@ -19,7 +20,7 @@ export type GuestToken = {
 };
 
 function guestTtlMs() {
-  return LIMITS.guestTtlDays * 24 * 60 * 60 * 1000;
+  return LIMITS.guestTtlHours * 60 * 60 * 1000;
 }
 
 export function guestExpiry(from = new Date()) {
@@ -86,10 +87,10 @@ export async function sendGuestPageEmail(opts: {
   const subject = `${opts.pageName} is ready on PageBuilder`;
   const text = [
     `Your page “${opts.pageName}” is ready.`,
-    `Open it again with this link (kept for ${LIMITS.guestTtlDays} days):`,
+    `Open it again with this link (kept for ${LIMITS.guestTtlHours} hours unless you become a member):`,
     resumeUrl,
     "",
-    "Create an account from that session if you want to keep the page and start a membership.",
+    "Join PageBuilder with a membership to keep this page. Without a membership it is removed after 24 hours.",
   ].join("\n");
 
   await mkdir(OUTBOX, { recursive: true });
@@ -119,6 +120,47 @@ export async function sendGuestPageEmail(opts: {
   return { resumeUrl, emailed: !!key };
 }
 
+export async function sendJoinOrLoseEmail(opts: { email: string; token?: string; pageName: string }) {
+  const resumeUrl = opts.token ? resumeUrlFor(opts.token) : `${publicAppUrl()}/studio`;
+  const subject = "Join PageBuilder to keep your page";
+  const text = [
+    `You started “${opts.pageName}” on PageBuilder.`,
+    `This page is kept for ${LIMITS.guestTtlHours} hours.`,
+    "Become a member to keep it. Otherwise it will be removed from the system.",
+    "",
+    resumeUrl,
+    `${publicAppUrl()}/signup`,
+  ].join("\n");
+
+  await mkdir(OUTBOX, { recursive: true });
+  await writeFile(
+    path.join(OUTBOX, `${newId("keep")}.txt`),
+    [`To: ${opts.email}`, `Subject: ${subject}`, "", text].join("\n"),
+  );
+
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.MAIL_FROM || "PageBuilder <noreply@localhost>";
+  if (key) {
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from, to: [opts.email], subject, text }),
+    }).catch(() => undefined);
+  }
+}
+
+export async function keepPagesForMember(userId: string) {
+  const projects = await listProjectsForOwner(userId);
+  for (const project of projects) {
+    if (!project.expiresAt) continue;
+    project.expiresAt = null;
+    await saveProject(project);
+  }
+}
+
 export async function notifyGuestPageReady(project: Project) {
   if (project.ownerId || !project.guestEmail || !project.resumeToken) return null;
   return sendGuestPageEmail({
@@ -141,11 +183,17 @@ export async function purgeExpiredGuests() {
 
   const projects = await listAllProjects();
   for (const project of projects) {
-    if (project.ownerId) continue;
-    const expired =
-      expiredIds.has(project.id) ||
-      (!!project.expiresAt && new Date(project.expiresAt).getTime() <= now);
-    if (!expired) continue;
+    const expiredByTime = !!project.expiresAt && new Date(project.expiresAt).getTime() <= now;
+    if (project.ownerId) {
+      const owner = await findUserById(project.ownerId);
+      const member =
+        !!owner?.membership &&
+        (!owner.membershipUntil || new Date(owner.membershipUntil).getTime() > now);
+      if (member || !expiredByTime) continue;
+    } else {
+      const expired = expiredIds.has(project.id) || expiredByTime;
+      if (!expired) continue;
+    }
     expiredIds.add(project.id);
     await unpublishProject(project);
     if (project.publishedSlug) {

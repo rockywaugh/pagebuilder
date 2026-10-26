@@ -1,5 +1,5 @@
 import { applyAiPatch, applyRefinePatch, applyUserTurn, type TurnResult } from "./composer";
-import { nextStep, STEP_COPY } from "./guide";
+import { coerceStep, nextStep, STEP_COPY } from "./guide";
 import { stripMarkup } from "./sanitize";
 import { MARKET_PATTERNS } from "./ui-source";
 import type { GuideStep, SiteSpec } from "./types";
@@ -100,7 +100,10 @@ Rules:
     );
     if (!parsed) return local;
     const patched = parsed.specPatch ? applyAiPatch(spec, parsed.specPatch) : local.spec;
-    const next = parsed.nextStep === "copy" ? "refine" : parsed.nextStep || local.step || nextStep(step);
+    const next = coerceStep(
+      parsed.nextStep === "copy" ? "refine" : parsed.nextStep || local.step || nextStep(step, spec.patternId),
+      spec.patternId,
+    );
     return {
       spec: patched,
       step: next,

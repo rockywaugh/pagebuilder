@@ -4,8 +4,9 @@ import { fontStack } from "./composer";
 import { PREVIEW_MIN_HEIGHT, PREVIEW_PAD, PREVIEW_WIDTH } from "./preview-plate";
 import { escapeXml } from "./sanitize";
 import { readUpload } from "./store";
+import { isShopSpec, withShop } from "./shop";
 import { patternById, patternChrome } from "./ui-source";
-import { themeRuleWeight, type Asset, type Project, type SiteSection, type SiteSpec } from "./types";
+import { themeCta, themeRuleWeight, type Asset, type Project, type SiteSection, type SiteSpec } from "./types";
 
 const WIDTH = PREVIEW_WIDTH;
 const PAD = PREVIEW_PAD;
@@ -56,6 +57,12 @@ function sectionBlock(
   return { svg, height: 40 + weight + title.length * 24 + body.length * 18 };
 }
 
+function burgerIcon(x: number, y: number, color: string) {
+  return `<g transform="translate(${x} ${y})" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round">
+    <path d="M3 5h14M3 10h14M3 15h14"/>
+  </g>`;
+}
+
 function bagIcon(x: number, y: number, color: string) {
   return `<g transform="translate(${x} ${y})" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
     <path d="M3.2 6.2h13.6l-1 11.2H4.2L3.2 6.2z"/>
@@ -75,13 +82,24 @@ function chromeFor(spec: SiteSpec) {
 
 function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: number } {
   const { tabs, showLogin, showCheckout } = chromeFor(spec);
+  const burger = isShopSpec(spec);
   const parts: string[] = [];
-  parts.push(`<rect x="0" y="0" width="${WIDTH}" height="96" fill="${spec.theme.bg}" />`);
+  parts.push(`<rect x="0" y="0" width="${WIDTH}" height="${burger ? 56 : 96}" fill="${spec.theme.bg}" />`);
   const rawName = isPlaceholderPageName(spec.name) ? DEFAULT_PAGE_NAME : spec.name;
   const wordmark = rawName.length > 22 ? `${rawName.slice(0, 20)}…` : rawName;
-  parts.push(
-    `<text x="${PAD}" y="32" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(wordmark)}</text>`,
-  );
+  if (burger) {
+    parts.push(burgerIcon(PAD, 19, spec.theme.ink));
+    parts.push(
+      `<text x="${PAD + 28}" y="34" font-size="11" font-weight="500" letter-spacing="1.4" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">MENU</text>`,
+    );
+    parts.push(
+      `<text x="${WIDTH / 2}" y="34" text-anchor="middle" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(wordmark)}</text>`,
+    );
+  } else {
+    parts.push(
+      `<text x="${PAD}" y="32" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(wordmark)}</text>`,
+    );
+  }
 
   let right = WIDTH - PAD;
   if (showCheckout) {
@@ -92,6 +110,13 @@ function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: numb
     parts.push(
       `<text x="${right}" y="32" text-anchor="end" font-size="12" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">Log in</text>`,
     );
+  }
+
+  if (burger) {
+    parts.push(
+      `<line x1="0" y1="56" x2="${WIDTH}" y2="56" stroke="${spec.theme.ink}" stroke-opacity="0.1" />`,
+    );
+    return { svg: parts.join(""), height: 56 };
   }
 
   parts.push(
@@ -127,30 +152,78 @@ async function embedAsset(project: Project, assetId?: string): Promise<string | 
   return `data:image/png;base64,${png.toString("base64")}`;
 }
 
+function heroBackdrop(href: string | null, y: number, height: number, bg: string) {
+  if (!href) return `<rect x="0" y="${y}" width="${WIDTH}" height="${height}" fill="${bg}" />`;
+  return [
+    `<image href="${href}" x="0" y="${y}" width="${WIDTH}" height="${height}" preserveAspectRatio="xMidYMid slice" />`,
+    `<rect x="0" y="${y}" width="${WIDTH}" height="${height}" fill="${bg}" fill-opacity="0.58" />`,
+  ].join("");
+}
+
 export async function renderProjectSvg(project: Project): Promise<string> {
   const spec = project.spec;
   const font = fontStack(spec);
-  const photo = await embedAsset(project, spec.sections.find((s) => s.imageId)?.imageId || spec.backgroundAssetId);
-  const firstPhoto = project.assets[0] ? await embedAsset(project, project.assets[0].id) : null;
+  const photo = await embedAsset(
+    project,
+    spec.backgroundAssetId || spec.sections.find((section) => section.imageId)?.imageId,
+  );
+  const imageHref = photo && photo.startsWith("data:image") ? photo : null;
 
   const parts: string[] = [];
   const chrome = mobileChrome(spec, font);
   parts.push(chrome.svg);
   let y = chrome.height;
 
+  if (isShopSpec(spec)) {
+    const shop = withShop(spec).shop?.categories.new ?? [];
+    parts.push(
+      `<text x="${PAD}" y="${y + 24}" font-size="11" letter-spacing="2" fill="${spec.theme.muted}" font-family="${escapeXml(font)}">NEW</text>`,
+    );
+    y += 36;
+    const gap = 6;
+    const cellW = (WIDTH - PAD * 2 - gap) / 2;
+    const cellH = cellW * (4 / 3);
+    for (let i = 0; i < Math.min(shop.length, 6); i += 1) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = PAD + col * (cellW + gap);
+      const top = y + row * (cellH + gap);
+      const href = await embedAsset(project, shop[i].imageId);
+      parts.push(`<rect x="${x}" y="${top}" width="${cellW}" height="${cellH}" fill="${spec.theme.ink}" fill-opacity="0.06" />`);
+      if (href) {
+        parts.push(
+          `<image href="${href}" x="${x}" y="${top}" width="${cellW}" height="${cellH}" preserveAspectRatio="xMidYMid slice" />`,
+        );
+      }
+    }
+    y += Math.ceil(Math.min(shop.length, 6) / 2) * (cellH + gap) + 28;
+    parts.push(
+      `<text x="${WIDTH / 2}" y="${y + 20}" text-anchor="middle" fill="${spec.theme.muted}" font-size="11" font-family="${escapeXml(font)}">${escapeXml(spec.footer)}</text>`,
+    );
+    y += 56;
+    const height = Math.max(PREVIEW_MIN_HEIGHT, y + 24);
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">
+  <rect width="${WIDTH}" height="${height}" fill="${spec.theme.bg}" />
+  ${parts.join("\n")}
+  <text x="${WIDTH - 12}" y="${height - 14}" text-anchor="end" fill="${spec.theme.muted}" font-size="9" font-family="${escapeXml(font)}" opacity="0.7">PageBuilder preview · not source</text>
+</svg>`;
+  }
+
   const header = spec.theme.headerStyle;
   if (header === "split") {
     parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="8" fill="${spec.theme.accent}" />`);
     y += 8;
-    parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="220" fill="${spec.theme.bg}" />`);
+    parts.push(heroBackdrop(imageHref, y, 220, spec.theme.bg));
     parts.push(textBlock(PAD, y + 48, wrap(spec.hero.headline, 16), 26, spec.theme.ink, font, 650));
     parts.push(textBlock(PAD, y + 130, wrap(spec.hero.subhead, 48), 13, spec.theme.muted, font, 400));
+    const cta = themeCta(spec.theme);
     parts.push(
-      `<rect x="${PAD}" y="${y + 176}" width="140" height="32" fill="${spec.theme.ink}" /><text x="${PAD + 70}" y="${y + 197}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
+      `<rect x="${PAD}" y="${y + 176}" width="140" height="32" rx="${cta.radius ? 16 : 0}" fill="${spec.theme.ink}" /><text x="${PAD + 70}" y="${y + 197}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
     );
     y += 236;
   } else if (header === "centered") {
-    parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="240" fill="${spec.theme.bg}" />`);
+    parts.push(heroBackdrop(imageHref, y, 240, spec.theme.bg));
     wrap(spec.hero.headline, 16).forEach((line, i) => {
       parts.push(
         `<text x="${WIDTH / 2}" y="${y + 56 + i * 32}" text-anchor="middle" font-size="26" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(line)}</text>`,
@@ -161,32 +234,33 @@ export async function renderProjectSvg(project: Project): Promise<string> {
         `<text x="${WIDTH / 2}" y="${y + 140 + i * 18}" text-anchor="middle" font-size="13" fill="${spec.theme.muted}" font-family="${escapeXml(font)}">${escapeXml(line)}</text>`,
       );
     });
+    const cta = themeCta(spec.theme);
     parts.push(
-      `<rect x="${WIDTH / 2 - 70}" y="${y + 188}" width="140" height="32" fill="${spec.theme.accent}" /><text x="${WIDTH / 2}" y="${y + 209}" text-anchor="middle" fill="${spec.theme.bg}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
+      `<rect x="${WIDTH / 2 - 70}" y="${y + 188}" width="140" height="32" rx="${cta.radius ? 16 : 0}" fill="${cta.fill}" /><text x="${WIDTH / 2}" y="${y + 209}" text-anchor="middle" fill="${cta.color}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
     );
     y += 248;
   } else if (header === "minimal") {
-    parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="180" fill="${spec.theme.bg}" />`);
+    parts.push(heroBackdrop(imageHref, y, 180, spec.theme.bg));
     parts.push(textBlock(PAD, y + 40, wrap(spec.hero.headline, 18), 24, spec.theme.ink, font, 500));
     parts.push(textBlock(PAD, y + 110, wrap(spec.hero.subhead, 48), 13, spec.theme.muted, font, 400));
     y += 196;
   } else {
     const weight = themeRuleWeight(spec.theme);
-    parts.push(`<rect x="0" y="${y}" width="${WIDTH}" height="220" fill="${spec.theme.bg}" />`);
+    parts.push(heroBackdrop(imageHref, y, 220, spec.theme.bg));
     parts.push(
       `<line x1="${PAD}" y1="${y + 28}" x2="${WIDTH - PAD}" y2="${y + 28}" stroke="${spec.theme.ink}" stroke-opacity="0.14" stroke-width="${weight}" />`,
     );
     parts.push(textBlock(PAD, y + 58, wrap(spec.hero.headline, 16), 26, spec.theme.ink, font, 650));
     parts.push(textBlock(PAD, y + 150, wrap(spec.hero.subhead, 48), 13, spec.theme.muted, font, 400));
-    y += 228;
-  }
-
-  const imageHref = photo && photo.startsWith("data:image") ? photo : firstPhoto && firstPhoto.length > 40 ? firstPhoto : null;
-  if (imageHref) {
-    parts.push(
-      `<image href="${imageHref}" x="${PAD}" y="${y}" width="${WIDTH - PAD * 2}" height="180" preserveAspectRatio="xMidYMid slice" />`,
-    );
-    y += 196;
+    if (spec.theme.mood === "luxury") {
+      const cta = themeCta(spec.theme);
+      parts.push(
+        `<rect x="${PAD}" y="${y + 184}" width="140" height="32" rx="${cta.radius ? 16 : 0}" fill="${cta.fill}" /><text x="${PAD + 70}" y="${y + 205}" text-anchor="middle" fill="${cta.color}" font-size="12" font-family="${escapeXml(font)}">${escapeXml(spec.hero.cta)}</text>`,
+      );
+      y += 256;
+    } else {
+      y += 228;
+    }
   }
 
   for (const section of spec.sections) {

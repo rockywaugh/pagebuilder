@@ -37,9 +37,10 @@ export function EmailGate({
         <p className="text-[11px] uppercase tracking-[0.22em] text-muted">Before you begin</p>
         <h1 className="serif mt-4 text-4xl leading-[1.1] sm:text-5xl">Leave an email to compose a page</h1>
         <p className="mt-5 text-sm leading-6 text-ink-soft">
-          The first page is free. We email you a private link when it is finished so you can come back,
-          view it, and create an account. Guest pages and that link are removed after {LIMITS.guestTtlDays}{" "}
-          days. A membership unlocks Your Pages and up to {LIMITS.pageLimit} templates.
+          The first page is free. We email you a private link so you can come back and create an
+          account. Pages from guests and free accounts are removed after {LIMITS.guestTtlHours} hours
+          unless you become a member. A membership unlocks Your Pages, more photos, and up to{" "}
+          {LIMITS.pageLimit} templates.
         </p>
         <form onSubmit={(event) => void submit(event)} className="mt-8 space-y-4">
           <label className="block text-xs uppercase tracking-[0.16em] text-muted">

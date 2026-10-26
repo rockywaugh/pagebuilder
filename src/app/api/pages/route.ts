@@ -1,4 +1,5 @@
 import { writeSession } from "@/lib/auth";
+import { guestExpiry, sendJoinOrLoseEmail } from "@/lib/guest";
 import { canCreateAnotherPage, createProject, requireProject } from "@/lib/project";
 import { jsonError, sameOrigin } from "@/lib/security";
 import { loadProject, saveProject } from "@/lib/store";
@@ -14,6 +15,13 @@ export async function POST(request: Request) {
   if (!allowed.ok) return jsonError(allowed.reason, 402, { needsMembership: true });
 
   const project = createProject(session.guestId, user.id);
+  if (!user.membership) {
+    project.expiresAt = guestExpiry();
+    await sendJoinOrLoseEmail({
+      email: user.email,
+      pageName: project.spec.name || "Your page",
+    });
+  }
   await saveProject(project);
   await writeSession({ ...session, projectId: project.id, email: user.email, sub: user.id });
 

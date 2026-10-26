@@ -167,5 +167,11 @@ export function entitlementsFor(
       : 0,
     pageCount,
     pageLimit: membership ? LIMITS.pageLimit : LIMITS.freePageLimit,
+    imageCount: project.assets.length,
+    imageLimit: !user
+      ? LIMITS.guestImageLimit
+      : membership
+        ? LIMITS.memberImageLimit
+        : LIMITS.freeImageLimit,
   };
 }
