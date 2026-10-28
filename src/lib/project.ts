@@ -1,6 +1,6 @@
 import { LIMITS } from "./config";
 import { blankSpec } from "./composer";
-import { coerceStep, normalizeStep } from "./guide";
+import { coerceStep, flagsFromSpec, normalizeStep } from "./guide";
 import { newId } from "./sanitize";
 import {
   entitlementsFor,
@@ -80,7 +80,7 @@ export async function requireProject() {
     project.step = normalizeStep(project.step);
     await saveProject(project);
   }
-  const nextStepId = coerceStep(project.step, project.spec.patternId);
+  const nextStepId = coerceStep(project.step, project.spec.patternId, flagsFromSpec(project.spec));
   if (nextStepId !== project.step) {
     project.step = nextStepId;
     await saveProject(project);

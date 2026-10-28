@@ -25,3 +25,7 @@ export function sitePath(slug: string): string {
 export function siteLoginPath(slug: string): string {
   return `/${slug}/login`;
 }
+
+export function siteCheckoutPath(slug: string): string {
+  return `/${slug}/checkout`;
+}

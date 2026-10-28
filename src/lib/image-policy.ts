@@ -1,5 +1,5 @@
 import sharp, { type Metadata } from "sharp";
-import { IMAGE_RULES } from "./config";
+import { IMAGE_RULES, LOGO_RULES } from "./config";
 import { IMAGE_NAME_BLOCK } from "./content-policy";
 
 const MAGIC = {
@@ -192,6 +192,54 @@ export async function inspectImage(
 
   const outMeta = await sharp(webp).metadata();
 
+  return {
+    ok: true,
+    mime,
+    width: outMeta.width ?? width,
+    height: outMeta.height ?? height,
+    webp,
+  };
+}
+
+export async function inspectLogo(bytes: Buffer, filename: string): Promise<ImageCheck> {
+  if (!filenameAllowed(filename)) {
+    return { ok: false, reason: "Use a JPEG, PNG, or WebP logo." };
+  }
+  if (bytes.byteLength > LOGO_RULES.uploadMaxBytes) {
+    return { ok: false, reason: "Logos need to be under 2 MB." };
+  }
+  const mime = sniffMime(bytes);
+  if (!mime) {
+    return { ok: false, reason: "The file is not a real JPEG, PNG, or WebP." };
+  }
+  let meta: Metadata;
+  try {
+    meta = await sharp(bytes, { failOn: "error", unlimited: false }).metadata();
+  } catch {
+    return { ok: false, reason: "We could not read that logo." };
+  }
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (width < LOGO_RULES.minWidth || height < LOGO_RULES.minHeight) {
+    return { ok: false, reason: `Logos need to be at least ${LOGO_RULES.minWidth}×${LOGO_RULES.minHeight}.` };
+  }
+  if (width > LOGO_RULES.maxWidth || height > LOGO_RULES.maxHeight) {
+    return { ok: false, reason: `Logos should stay under ${LOGO_RULES.maxWidth}×${LOGO_RULES.maxHeight}.` };
+  }
+  const webp = await sharp(bytes)
+    .rotate()
+    .resize({
+      width: LOGO_RULES.outputMaxWidth,
+      height: LOGO_RULES.maxHeight,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({ quality: 86 })
+    .toBuffer();
+  if (webp.byteLength > LOGO_RULES.maxBytes) {
+    return { ok: false, reason: "That logo is still too heavy after compression. Try a flatter mark." };
+  }
+  const outMeta = await sharp(webp).metadata();
   return {
     ok: true,
     mime,

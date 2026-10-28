@@ -1,6 +1,6 @@
 import { currentUser } from "@/lib/auth";
 import { LOGIN_FEATURES } from "@/lib/features";
-import { STEP_COPY } from "@/lib/guide";
+import { STEP_COPY, flagsFromSpec, nextStep } from "@/lib/guide";
 import { requireProject } from "@/lib/project";
 import { toPublic } from "@/lib/public-project";
 import { newId } from "@/lib/sanitize";
@@ -33,11 +33,19 @@ export async function POST(request: Request) {
   project.previewRevision += 1;
 
   if (feature === "none") {
-    project.step = "complete";
+    project.step = nextStep("access", project.spec.patternId, flagsFromSpec(project.spec));
+    if (project.step === "complete" && project.messages.at(-1)?.text !== STEP_COPY.complete.prompt) {
+      project.messages.push({
+        id: newId("msg"),
+        role: "assistant",
+        text: STEP_COPY.complete.prompt,
+        createdAt: new Date().toISOString(),
+      });
+    }
     await saveProject(project);
-    const guestMail = user ? null : await notifyGuestPageReady(project);
+    const guestMail = user && project.step === "complete" ? null : project.step === "complete" ? await notifyGuestPageReady(project) : null;
     return Response.json({
-      ready: true,
+      ready: project.step === "complete",
       project: await toPublic(project, user),
       guestMail,
     });
@@ -68,6 +76,17 @@ export async function POST(request: Request) {
     });
   }
 
+  if (feature === "hosted" && !entitlement.hasPaymentMethod) {
+    await saveProject(project);
+    return Response.json({
+      ready: false,
+      needsPaymentMethod: true,
+      feature,
+      requirement: option.requires,
+      project: await toPublic(project, user),
+    });
+  }
+
   if (feature === "hosted" && !entitlement.hostedLogin) {
     await saveProject(project);
     return Response.json({
@@ -79,20 +98,21 @@ export async function POST(request: Request) {
     });
   }
 
-  project.step = "complete";
-  if (project.messages.at(-1)?.text !== STEP_COPY.complete.prompt) {
+  project.step = nextStep("access", project.spec.patternId, flagsFromSpec(project.spec));
+  const donePrompt = project.step === "complete" ? STEP_COPY.complete.prompt : STEP_COPY[project.step].prompt;
+  if (project.messages.at(-1)?.text !== donePrompt) {
     project.messages.push({
       id: newId("msg"),
       role: "assistant",
-      text: STEP_COPY.complete.prompt,
+      text: donePrompt,
       createdAt: new Date().toISOString(),
     });
   }
   await saveProject(project);
-  const guestMail = user ? null : await notifyGuestPageReady(project);
+  const guestMail = user || project.step !== "complete" ? null : await notifyGuestPageReady(project);
 
   return Response.json({
-    ready: true,
+    ready: project.step === "complete",
     project: await toPublic(project, user),
     guestMail,
   });

@@ -238,13 +238,14 @@ export function AuthForm({
           >
             {busy ? "Working…" : mode === "register" ? "Create account" : "Sign in"}
           </button>
+          {step === "form" ? <OAuthFields onDone={onDone} disabled={busy} /> : null}
         </>
       )}
 
       {errors.length ? (
         <ul className="space-y-1 text-sm text-clay">
-          {errors.map((error) => (
-            <li key={error}>{error}</li>
+          {errors.map((error, index) => (
+            <li key={`${error}-${index}`}>{error}</li>
           ))}
         </ul>
       ) : null}
@@ -266,5 +267,89 @@ export function AuthForm({
         </p>
       ) : null}
     </form>
+  );
+}
+
+function OAuthFields({
+  onDone,
+  disabled,
+}: {
+  onDone?: () => void;
+  disabled?: boolean;
+}) {
+  const [provider, setProvider] = useState<"google" | "apple" | null>(null);
+  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!provider || busy) return;
+    setBusy(true);
+    setError("");
+    const response = await fetch("/api/auth/oauth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, email, firstName }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!response.ok) {
+      setError(data.error || "Could not continue with that account.");
+      return;
+    }
+    onDone?.();
+  }
+
+  return (
+    <div className="space-y-3 border-t border-ink/10 pt-4">
+      <p className="text-xs uppercase tracking-[0.16em] text-muted">Or continue with</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          disabled={disabled || busy}
+          onClick={() => setProvider("google")}
+          className={`px-3 py-2 text-xs ${provider === "google" ? "bg-ink text-[var(--paper)]" : "border border-ink/15"}`}
+        >
+          Google
+        </button>
+        <button
+          type="button"
+          disabled={disabled || busy}
+          onClick={() => setProvider("apple")}
+          className={`px-3 py-2 text-xs ${provider === "apple" ? "bg-ink text-[var(--paper)]" : "border border-ink/15"}`}
+        >
+          Apple
+        </button>
+      </div>
+      {provider ? (
+        <div className="space-y-2">
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Account email"
+            className="w-full border border-ink/15 bg-paper px-3 py-2 text-sm"
+          />
+          <input
+            value={firstName}
+            onChange={(event) => setFirstName(event.target.value)}
+            placeholder="First name"
+            className="w-full border border-ink/15 bg-paper px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            disabled={busy || disabled}
+            onClick={(event) => void submit(event as unknown as React.FormEvent)}
+            className="bg-ink px-4 py-2 text-sm text-[var(--paper)] disabled:opacity-50"
+          >
+            {busy ? "Working…" : `Continue with ${provider === "google" ? "Google" : "Apple"}`}
+          </button>
+        </div>
+      ) : null}
+      {error ? <p className="text-xs text-clay">{error}</p> : null}
+    </div>
   );
 }

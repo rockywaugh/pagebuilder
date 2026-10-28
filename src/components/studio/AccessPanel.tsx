@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { BillingGate } from "./BillingGate";
 import { YourPagesButton } from "./YourPagesButton";
 import { LOGIN_FEATURES } from "@/lib/features";
 import { PRICES } from "@/lib/config";
+import { previousStep } from "@/lib/guide";
 import type { LoginFeature } from "@/lib/types";
 import type { PublicProject } from "@/lib/public-project";
 
@@ -48,6 +50,7 @@ export function AccessPanel({
         needsAuth?: boolean;
         needsMembership?: boolean;
         needsHostedLogin?: boolean;
+        needsPaymentMethod?: boolean;
       };
       if (data.project) onProject(data.project);
       if (!response.ok) {
@@ -56,6 +59,7 @@ export function AccessPanel({
       }
       if (data.needsAuth) setGate("auth");
       else if (data.needsMembership) setGate("membership");
+      else if (data.needsPaymentMethod) setGate("hosted");
       else if (data.needsHostedLogin) setGate("hosted");
       else setGate(null);
     } catch {
@@ -105,7 +109,7 @@ export function AccessPanel({
     const response = await fetch("/api/step", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ step: "refine" }),
+      body: JSON.stringify({ step: previousStep("access", project.pattern?.id) || "refine" }),
     });
     const data = await response.json();
     setBusy(false);
@@ -194,6 +198,17 @@ export function AccessPanel({
               Start membership
             </button>
           </div>
+        ) : null}
+        {signedIn && pending.current === "hosted" ? (
+          <BillingGate
+            hasPaymentMethod={project.entitlements.hasPaymentMethod}
+            paymentMethodLabel={project.paymentMethodLabel}
+            chargeNote={`Hosted login is ${PRICES.hostedLoginUsd}/month.`}
+            onSaved={async () => {
+              await onAuth();
+              if (pending.current === "hosted") void choose("hosted", true);
+            }}
+          />
         ) : null}
         {gate === "hosted" ? (
           <div className="border border-ink/10 p-4">

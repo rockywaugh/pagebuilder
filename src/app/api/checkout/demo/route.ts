@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!user) return jsonError("Create an account first.", 401, { needsAuth: true });
 
   const body = (await request.json().catch(() => null)) as {
-    kind?: "export" | "membership" | "hostedLogin" | "deploy";
+    kind?: "export" | "membership" | "hostedLogin" | "hostedCheckout" | "deploy";
   } | null;
   const { project } = await requireProject();
 
@@ -45,6 +45,17 @@ export async function POST(request: Request) {
     const until = new Date();
     until.setMonth(until.getMonth() + 1);
     user.hostedLoginUntil = until.toISOString();
+    await saveUser(user);
+  } else if (body?.kind === "hostedCheckout") {
+    if (!user.membership) {
+      return jsonError("Start a membership before adding checkout services.", 402, {
+        needsMembership: true,
+      });
+    }
+    user.hostedCheckout = true;
+    const until = new Date();
+    until.setMonth(until.getMonth() + 1);
+    user.hostedCheckoutUntil = until.toISOString();
     await saveUser(user);
   } else {
     project.exportUnlocked = true;

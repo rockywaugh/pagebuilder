@@ -4,8 +4,11 @@ import { fontStack } from "./composer";
 import { PREVIEW_MIN_HEIGHT, PREVIEW_PAD, PREVIEW_WIDTH } from "./preview-plate";
 import { escapeXml } from "./sanitize";
 import { readUpload } from "./store";
-import { isShopSpec, withShop } from "./shop";
+import { isShopSpec, shopCategoryIds, shopNavKind, withShop } from "./shop";
 import { patternById, patternChrome } from "./ui-source";
+import { backgroundIdForPage } from "./page-background";
+import { FALLBACK_PHOTO, PAGE_WASH, fadedTypeColors } from "./readable-ink";
+import { sampleAverageRgb } from "./sample-image-color";
 import { themeCta, themeRuleWeight, type Asset, type Project, type SiteSection, type SiteSpec } from "./types";
 
 const WIDTH = PREVIEW_WIDTH;
@@ -82,16 +85,26 @@ function chromeFor(spec: SiteSpec) {
 
 function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: number } {
   const { tabs, showLogin, showCheckout } = chromeFor(spec);
-  const burger = isShopSpec(spec);
+  const kind = shopNavKind(spec);
+  const burger = kind === "burger";
+  const inline = kind === "inline";
+  const masthead = kind === "masthead";
+  const shop = burger || inline || masthead;
   const parts: string[] = [];
-  parts.push(`<rect x="0" y="0" width="${WIDTH}" height="${burger ? 56 : 96}" fill="${spec.theme.bg}" />`);
+  parts.push(`<rect x="0" y="0" width="${WIDTH}" height="${shop ? 56 : 96}" fill="${spec.theme.bg}" />`);
   const rawName = isPlaceholderPageName(spec.name) ? DEFAULT_PAGE_NAME : spec.name;
   const wordmark = rawName.length > 22 ? `${rawName.slice(0, 20)}…` : rawName;
-  if (burger) {
-    parts.push(burgerIcon(PAD, 19, spec.theme.ink));
+  if (masthead) {
     parts.push(
-      `<text x="${PAD + 28}" y="34" font-size="11" font-weight="500" letter-spacing="1.4" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">MENU</text>`,
+      `<text x="${PAD}" y="34" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(wordmark)}</text>`,
     );
+  } else if (shop) {
+    parts.push(burgerIcon(PAD, 19, spec.theme.ink));
+    if (burger) {
+      parts.push(
+        `<text x="${PAD + 28}" y="34" font-size="11" font-weight="500" letter-spacing="1.4" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">MENU</text>`,
+      );
+    }
     parts.push(
       `<text x="${WIDTH / 2}" y="34" text-anchor="middle" font-size="13" font-weight="650" fill="${spec.theme.ink}" font-family="${escapeXml(font)}">${escapeXml(wordmark)}</text>`,
     );
@@ -102,6 +115,10 @@ function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: numb
   }
 
   let right = WIDTH - PAD;
+  if (masthead) {
+    parts.push(burgerIcon(right - 18, 19, spec.theme.ink));
+    right -= 28;
+  }
   if (showCheckout) {
     parts.push(bagIcon(right - 18, 16, spec.theme.ink));
     right -= 28;
@@ -112,7 +129,7 @@ function mobileChrome(spec: SiteSpec, font: string): { svg: string; height: numb
     );
   }
 
-  if (burger) {
+  if (shop) {
     parts.push(
       `<line x1="0" y1="56" x2="${WIDTH}" y2="56" stroke="${spec.theme.ink}" stroke-opacity="0.1" />`,
     );
@@ -153,19 +170,32 @@ async function embedAsset(project: Project, assetId?: string): Promise<string | 
 }
 
 function heroBackdrop(href: string | null, y: number, height: number, bg: string) {
-  if (!href) return `<rect x="0" y="${y}" width="${WIDTH}" height="${height}" fill="${bg}" />`;
+  if (href) return "";
+  return `<rect x="0" y="${y}" width="${WIDTH}" height="${height}" fill="${bg}" />`;
+}
+
+function pageBackdrop(href: string | null, height: number, bg: string) {
+  if (!href) return `<rect width="${WIDTH}" height="${height}" fill="${bg}" />`;
   return [
-    `<image href="${href}" x="0" y="${y}" width="${WIDTH}" height="${height}" preserveAspectRatio="xMidYMid slice" />`,
-    `<rect x="0" y="${y}" width="${WIDTH}" height="${height}" fill="${bg}" fill-opacity="0.58" />`,
+    `<rect width="${WIDTH}" height="${height}" fill="${bg}" />`,
+    `<image href="${href}" x="0" y="0" width="${WIDTH}" height="${height}" preserveAspectRatio="xMidYMid slice" />`,
+    `<rect width="${WIDTH}" height="${height}" fill="${bg}" fill-opacity="${PAGE_WASH}" />`,
   ].join("");
 }
 
 export async function renderProjectSvg(project: Project): Promise<string> {
-  const spec = project.spec;
+  const raw = project.spec;
+  const backgroundId = backgroundIdForPage(raw, "home");
+  const backgroundBytes = backgroundId ? await readUpload(project.id, backgroundId) : null;
+  const type = fadedTypeColors(
+    raw.theme,
+    backgroundBytes ? (await sampleAverageRgb(backgroundBytes)) ?? FALLBACK_PHOTO : null,
+  );
+  const spec = { ...raw, theme: { ...raw.theme, ink: type.ink, muted: type.muted } };
   const font = fontStack(spec);
   const photo = await embedAsset(
     project,
-    spec.backgroundAssetId || spec.sections.find((section) => section.imageId)?.imageId,
+    backgroundId || spec.backgroundAssetId || spec.sections.find((section) => section.imageId)?.imageId,
   );
   const imageHref = photo && photo.startsWith("data:image") ? photo : null;
 
@@ -175,9 +205,10 @@ export async function renderProjectSvg(project: Project): Promise<string> {
   let y = chrome.height;
 
   if (isShopSpec(spec)) {
-    const shop = withShop(spec).shop?.categories.new ?? [];
+    const shop = withShop(spec).shop?.categories[shopCategoryIds(spec)[0]] ?? [];
+    const boutique = shopNavKind(spec) === "inline";
     parts.push(
-      `<text x="${PAD}" y="${y + 24}" font-size="11" letter-spacing="2" fill="${spec.theme.muted}" font-family="${escapeXml(font)}">NEW</text>`,
+      `<text x="${boutique ? WIDTH / 2 : PAD}" y="${y + 24}" text-anchor="${boutique ? "middle" : "start"}" font-size="11" letter-spacing="2" fill="${spec.theme.muted}" font-family="${escapeXml(font)}">${escapeXml((spec.navTabs?.[0] || "SHOP").toUpperCase())}</text>`,
     );
     y += 36;
     const gap = 6;
@@ -204,7 +235,7 @@ export async function renderProjectSvg(project: Project): Promise<string> {
     const height = Math.max(PREVIEW_MIN_HEIGHT, y + 24);
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">
-  <rect width="${WIDTH}" height="${height}" fill="${spec.theme.bg}" />
+  ${pageBackdrop(imageHref, height, spec.theme.bg)}
   ${parts.join("\n")}
   <text x="${WIDTH - 12}" y="${height - 14}" text-anchor="end" fill="${spec.theme.muted}" font-size="9" font-family="${escapeXml(font)}" opacity="0.7">PageBuilder preview · not source</text>
 </svg>`;
@@ -277,7 +308,7 @@ export async function renderProjectSvg(project: Project): Promise<string> {
   const height = Math.max(PREVIEW_MIN_HEIGHT, y + 24);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">
-  <rect width="${WIDTH}" height="${height}" fill="${spec.theme.bg}" />
+  ${pageBackdrop(imageHref, height, spec.theme.bg)}
   ${parts.join("\n")}
   <text x="${WIDTH - 12}" y="${height - 14}" text-anchor="end" fill="${spec.theme.muted}" font-size="9" font-family="${escapeXml(font)}" opacity="0.7">PageBuilder preview · not source</text>
 </svg>`;

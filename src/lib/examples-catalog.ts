@@ -9,6 +9,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Warm linen",
     tags: ["background", "cream", "quiet", "bakery", "studio"],
     blurb: "A paper-like wash. Good for cafes, makers, and editorial pages.",
+    swatches: ["#f3eadc", "#1c1712", "#c45c26", "#8a7d6d"],
   },
   {
     id: "bg-ink",
@@ -16,6 +17,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Night ink",
     tags: ["background", "dark", "gallery", "architecture", "evening"],
     blurb: "Deep charcoal field for galleries and product launches.",
+    swatches: ["#141210", "#efe6d6", "#c4a46a", "#6b6458"],
   },
   {
     id: "bg-suite",
@@ -23,6 +25,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Suite night",
     tags: ["background", "dark", "hotel", "luxury", "modern", "mint"],
     blurb: "Near-black field with a mint note. Hotels, suites, and modern brands.",
+    swatches: ["#111111", "#f5f2eb", "#9fe8b3", "#8c8880"],
   },
   {
     id: "bg-moss",
@@ -30,6 +33,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Greenhouse",
     tags: ["background", "green", "garden", "wellness", "natural"],
     blurb: "Soft moss tone for wellness, florists, and outdoor brands.",
+    swatches: ["#e4eadc", "#243026", "#b5683a", "#6d7a64"],
   },
   {
     id: "bg-clay",
@@ -37,6 +41,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Kiln clay",
     tags: ["background", "terracotta", "pottery", "restaurant", "warm"],
     blurb: "Fired-earth color for restaurants and craft shops.",
+    swatches: ["#f0ddd0", "#2a1810", "#c45c26", "#8b6a58"],
   },
   {
     id: "bg-slate",
@@ -44,6 +49,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Harbor slate",
     tags: ["background", "blue", "coastal", "consulting", "calm"],
     blurb: "Cool slate for coastal businesses and consultants.",
+    swatches: ["#e7eef2", "#1c2a36", "#3f7a73", "#7d8b94"],
   },
   {
     id: "bg-sand",
@@ -51,6 +57,7 @@ export const EXAMPLES: ExampleItem[] = [
     title: "Dune",
     tags: ["background", "sand", "travel", "hotel", "light"],
     blurb: "Sun-bleached sand for inns and travel pages.",
+    swatches: ["#f4ead6", "#2b2216", "#b07a3a", "#8b7b62"],
   },
   {
     id: "hdr-centered",

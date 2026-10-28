@@ -1,6 +1,6 @@
 import { currentUser } from "@/lib/auth";
 import { LIMITS, PRICES } from "@/lib/config";
-import { exportHtml, exportLoginHtml } from "@/lib/html-export";
+import { exportCheckoutHtml, exportHtml, exportLoginHtml } from "@/lib/html-export";
 import { requireProject } from "@/lib/project";
 import { toPublic } from "@/lib/public-project";
 import { allocateSiteSlug, rememberSiteSlug, unpublishProject, writePublishedPage } from "@/lib/published";
@@ -27,6 +27,11 @@ export async function POST(request: Request) {
       needsHostedLogin: true,
     });
   }
+  if (project.checkoutFeature === "hosted" && !entitlement.hostedCheckout) {
+    return jsonError("Checkout services need the $5/month add-on, then deploy on PageBuilder.", 402, {
+      needsHostedCheckout: true,
+    });
+  }
 
   const live = pages.filter((page) => page.publishedSlug && page.id !== project.id);
   if (!project.publishedSlug && live.length >= entitlement.deploySlots) {
@@ -50,6 +55,9 @@ export async function POST(request: Request) {
   await writePublishedPage(slug, "index", html);
   if (project.loginFeature === "hosted") {
     await writePublishedPage(slug, "login", exportLoginHtml(project, { tracking: true }));
+  }
+  if (project.checkoutFeature === "hosted") {
+    await writePublishedPage(slug, "checkout", exportCheckoutHtml(project, { tracking: true }));
   }
   await rememberSiteSlug(slug, project.id);
   await saveProject(project);

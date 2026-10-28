@@ -15,25 +15,40 @@ export type GuideStep =
   | "copy"
   | "refine"
   | "access"
+  | "checkout"
+  | "pricing"
   | "complete";
 
 /** Login on the composed page. Hosted login also needs the $5/mo add-on. */
 export type LoginFeature = "none" | "code" | "hosted";
+export type CheckoutFeature = "none" | "hosted";
+export type PaymentBrand = "visa" | "amex" | "mastercard" | "discover" | "paypal" | "googlepay" | "applepay";
+export type SavedPaymentMethod = {
+  id: string;
+  brand: PaymentBrand;
+  last4?: string;
+  label: string;
+};
 
 export type HeaderStyle = "centered" | "split" | "editorial" | "minimal";
 export type FontMood = "serif" | "sans" | "display";
 export type SectionType = "story" | "features" | "gallery" | "quote" | "visit";
-export type NavKind = "tabs" | "burger";
-export type ShopCategoryId = "new" | "women" | "men";
+export type NavKind = "tabs" | "burger" | "inline" | "masthead";
+export type ShopCategoryId = "new" | "women" | "men" | "shop" | "look" | "visit";
+export type CustomPageId = `pg_${string}`;
+export type ComposePageId = "home" | "about" | "contact" | ShopCategoryId | CustomPageId;
 
 export type ShopItem = {
   id: string;
   imageId?: string;
+  heading?: string;
   caption?: string;
+  priceCents?: number;
+  sizes?: string[];
 };
 
 export type ShopCatalog = {
-  categories: Record<ShopCategoryId, ShopItem[]>;
+  categories: Record<string, ShopItem[]>;
 };
 
 export type SiteTheme = {
@@ -90,15 +105,19 @@ export type SiteSpec = {
     contact: SiteSection[];
   };
   backgroundAssetId?: string;
+  pageBackgrounds?: Record<string, string>;
   logoAssetId?: string;
   patternId?: string;
   moodId?: string;
   fontId?: string;
   navTabs?: string[];
+  navPages?: ComposePageId[];
   navKind?: NavKind;
   shop?: ShopCatalog;
   showLogin?: boolean;
   showCheckout?: boolean;
+  checkoutFeature?: CheckoutFeature;
+  payoutEmail?: string;
 };
 
 export type ChatRole = "assistant" | "user" | "system";
@@ -125,6 +144,8 @@ export type Entitlements = {
   exportUnlocked: boolean;
   membership: boolean;
   hostedLogin: boolean;
+  hostedCheckout: boolean;
+  hasPaymentMethod: boolean;
   deployPlan: boolean;
   deploySlots: number;
   pageCount: number;
@@ -150,6 +171,7 @@ export type Project = {
   resumeToken?: string;
   expiresAt?: string | null;
   loginFeature?: LoginFeature;
+  checkoutFeature?: CheckoutFeature;
   wizard?: WizardStage;
   resumeStudio?: boolean;
   exampleBrowse?: {
@@ -167,9 +189,15 @@ export type UserRecord = {
   membershipUntil: string | null;
   hostedLogin?: boolean;
   hostedLoginUntil?: string | null;
+  hostedCheckout?: boolean;
+  hostedCheckoutUntil?: string | null;
   deployPlan?: boolean;
   deployPlanUntil?: string | null;
   stripeCustomerId?: string;
+  firstName?: string;
+  oauthProvider?: "google" | "apple" | "password";
+  payoutEmail?: string;
+  paymentMethod?: SavedPaymentMethod | null;
 };
 
 export type ExampleItem = {

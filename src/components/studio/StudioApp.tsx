@@ -11,7 +11,7 @@ import { EmailGate } from "./EmailGate";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { DEFAULT_NEW_SECTION, defaultComposePage, type ComposePageId, type SectionEdit } from "@/lib/compose-pages";
-import { isShopCategory } from "@/lib/shop";
+import { isShopPage } from "@/lib/shop";
 import type { PublicProject } from "@/lib/public-project";
 
 type Me = {
@@ -276,13 +276,23 @@ function StudioStage({
       setComposePage((current) =>
         project.pattern?.id === "commerce-clothing" && current === "home"
           ? "new"
+          : (project.pattern?.id === "commerce-boutique" || project.pattern?.id === "commerce-goods") &&
+              current === "home"
+            ? "shop"
           : current,
       );
     }
   }, [project.step, project.pattern?.id]);
 
+  useEffect(() => {
+    const ids = project.compose.navPageIds;
+    if (ids?.length && !ids.includes(composePage)) {
+      setComposePage(ids[0]);
+    }
+  }, [project.compose.navPageIds, composePage]);
+
   async function addSection(pageId: ComposePageId, afterId: string) {
-    const shop = isShopCategory(pageId);
+    const shop = isShopPage(pageId);
     const response = await fetch("/api/sections", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -312,7 +322,7 @@ function StudioStage({
   }
 
   async function removeSection(pageId: ComposePageId, sectionId: string) {
-    const shop = isShopCategory(pageId);
+    const shop = isShopPage(pageId);
     const response = await fetch("/api/sections", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -403,6 +413,7 @@ function StudioStage({
                 onSectionEdit={setSectionEdit}
                 onNeedAuth={onNeedAuth}
                 onNeedMembership={onNeedMembership}
+                composePage={composePage}
               />
               <PreviewStage
                 project={project}
@@ -415,6 +426,7 @@ function StudioStage({
                 onSectionEdit={setSectionEdit}
                 onAddSection={(pageId, afterId) => void addSection(pageId, afterId)}
                 onRemoveSection={(pageId, sectionId) => void removeSection(pageId, sectionId)}
+                onProject={onProject}
               />
             </>
           )}

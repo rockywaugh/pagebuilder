@@ -38,6 +38,7 @@ export function PreviewStage({
   onSectionEdit,
   onAddSection,
   onRemoveSection,
+  onProject,
 }: {
   project: PublicProject;
   locked: boolean;
@@ -49,8 +50,9 @@ export function PreviewStage({
   onSectionEdit?: (edit: SectionEdit | null) => void;
   onAddSection?: (pageId: ComposePageId, afterId: string) => void;
   onRemoveSection?: (pageId: ComposePageId, sectionId: string) => void;
+  onProject?: (project: PublicProject) => void;
 }) {
-  const interactive = project.step === "sections" && !!project.compose;
+  const interactive = (project.step === "sections" || project.step === "pricing" || project.step === "imagery") && !!project.compose;
 
   return (
     <section className="order-1 flex max-h-[38vh] min-h-0 w-full shrink-0 flex-col border-b border-ink/10 bg-stage text-ink sm:order-2 sm:h-auto sm:max-h-none sm:flex-1 sm:border-b-0">
@@ -73,6 +75,9 @@ export function PreviewStage({
                     compose={project.compose}
                     pageId={composePage}
                     edit={sectionEdit}
+                    pricingMode={project.step === "pricing" && project.checkoutFeature === "hosted"}
+                    imageryMode={project.step === "imagery"}
+                    onProject={onProject}
                     onPage={(page) => {
                       onComposePage?.(page);
                       onSectionEdit?.(null);
@@ -101,9 +106,13 @@ export function PreviewStage({
           {empty
             ? "An empty frame until the first answer. Then this side shows a picture of the page, not HTML."
             : interactive
-              ? project.compose.navKind === "burger"
-              ? "Open the menu for New, Women, and Men. Click a slot to add a photo."
-              : "Click a section, the footer, or About and Contact to change what belongs on the page."
+              ? project.step === "pricing"
+                ? "Hover a look to add, edit, or remove its price."
+                : project.step === "imagery"
+                ? "Click the page to set this menu page's background. Open the menu to switch pages."
+                : project.compose.shop
+              ? "Open the menu to switch pages. On a wider live view the names sit beside the logo, wrapping up to two rows. Click a slot to add a photo, or hover to add a header or text."
+              : "Click a section, the footer, About and Contact, or Edit on the top nav to change what belongs on the page."
               : "This preview cycles through the menus. View Source will not reveal the HTML."}
         </p>
         {empty ? null : (

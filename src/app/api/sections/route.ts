@@ -3,6 +3,7 @@ import {
   newSection,
   setSectionsForPage,
   splitSectionText,
+  navPagesFor,
   withExtraPages,
   type ComposePageId,
 } from "@/lib/compose-pages";
@@ -12,16 +13,30 @@ import { moderateText } from "@/lib/moderation";
 import { requireProject } from "@/lib/project";
 import { toPublic } from "@/lib/public-project";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
-import { cleanText } from "@/lib/sanitize";
+import { cleanText, newId } from "@/lib/sanitize";
 import { jsonError, sameOrigin } from "@/lib/security";
 import { saveProject } from "@/lib/store";
-import { emptyShopSlots, isShopCategory, setShopItems, shopItems, withShop } from "@/lib/shop";
+import {
+  CUSTOM_PAGE_PREFIX,
+  DEFAULT_SHOP_SIZES,
+  defaultPageLabel,
+  emptyShopSlots,
+  isShopPage,
+  NAV_PAGE_MAX,
+  NAV_PAGE_MIN,
+  NAV_TAB_MAX,
+  NAV_TAB_MIN,
+  resetShopNav,
+  setShopItems,
+  shopItems,
+  withShop,
+} from "@/lib/shop";
 import type { SiteSection } from "@/lib/types";
 
-const PAGES: ComposePageId[] = ["home", "about", "contact", "new", "women", "men"];
+const PAGES: ComposePageId[] = ["home", "about", "contact", "new", "women", "men", "shop", "look", "visit"];
 
 function isPageId(value: string | undefined): value is ComposePageId {
-  return !!value && PAGES.includes(value as ComposePageId);
+  return !!value && (PAGES.includes(value as ComposePageId) || value.startsWith(CUSTOM_PAGE_PREFIX));
 }
 
 function insertAfter(sections: SiteSection[], afterId: string | undefined, next: SiteSection): SiteSection[] {
@@ -45,11 +60,14 @@ export async function POST(request: Request) {
     pageId?: string;
     sectionId?: string;
     afterId?: string;
-    kind?: "body" | "footer" | "image";
+    kind?: "body" | "footer" | "image" | "nav";
     text?: string;
     title?: string;
     bodyText?: string;
     itemId?: string;
+    focus?: "caption" | "price" | "heading" | "sizes" | "reset";
+    clear?: boolean;
+    tabIndex?: number;
   } | null;
 
   const action = body?.action;
@@ -62,7 +80,96 @@ export async function POST(request: Request) {
   let spec = withExtraPages(project.spec);
   let sectionId = body?.sectionId;
 
-  if (isShopCategory(body.pageId)) {
+  if (body.kind === "nav") {
+    const ready = isShopPage(body.pageId) ? withShop(spec) : spec;
+    const tabs = [...(ready.navTabs ?? [])];
+    const pages = [...navPagesFor(ready, tabs)];
+
+    if (body.focus === "reset") {
+      spec = isShopPage(body.pageId) ? resetShopNav(ready) : { ...ready, navTabs: undefined, navPages: undefined };
+      project.spec = spec;
+      project.previewRevision += 1;
+      await saveProject(project);
+      return Response.json({
+        project: await toPublic(project, user),
+        sectionId,
+      });
+    }
+
+    if (action === "add") {
+      if (tabs.length >= NAV_PAGE_MAX) {
+        return jsonError(`The menu can hold ${NAV_PAGE_MAX} page names.`);
+      }
+      const pageKey = newId("pg") as ComposePageId;
+      const nextTabs = [...tabs, defaultPageLabel(pageKey)];
+      const nextPages = [...pages, pageKey];
+      spec = isShopPage(body.pageId)
+        ? {
+            ...ready,
+            navTabs: nextTabs,
+            navPages: nextPages,
+            shop: {
+              categories: {
+                ...(ready.shop?.categories ?? {}),
+                [pageKey]: emptyShopSlots(LIMITS.shopStarterSlots),
+              },
+            },
+          }
+        : { ...ready, navTabs: nextTabs, navPages: nextPages };
+      sectionId = pageKey;
+      project.spec = spec;
+      project.previewRevision += 1;
+      await saveProject(project);
+      return Response.json({
+        project: await toPublic(project, user),
+        sectionId,
+      });
+    }
+
+    const index = Number.isFinite(body.tabIndex) ? Number(body.tabIndex) : Number(body.itemId);
+    if (!Number.isInteger(index) || index < 0 || index >= tabs.length) {
+      return jsonError("Choose a page name to change.");
+    }
+
+    if (action === "remove") {
+      if (tabs.length <= NAV_PAGE_MIN) {
+        return jsonError("Keep at least one page in the menu.");
+      }
+      const nextTabs = tabs.filter((_, i) => i !== index);
+      const nextPages = pages.filter((_, i) => i !== index);
+      const removed = pages[index];
+      let next = { ...ready, navTabs: nextTabs, navPages: nextPages };
+      if (isShopPage(body.pageId) && removed && next.shop) {
+        const categories = { ...next.shop.categories };
+        delete categories[removed];
+        next = { ...next, shop: { categories } };
+      }
+      spec = next;
+      project.spec = spec;
+      project.previewRevision += 1;
+      await saveProject(project);
+      return Response.json({
+        project: await toPublic(project, user),
+        sectionId,
+      });
+    }
+
+    const label = cleanText(body?.title || body?.text || body?.bodyText || "", NAV_TAB_MAX);
+    if (label.length < NAV_TAB_MIN) {
+      return jsonError(`Use at least ${NAV_TAB_MIN} letters so the names still have room.`);
+    }
+    tabs[index] = label;
+    spec = { ...ready, navTabs: tabs, navPages: pages };
+    project.spec = spec;
+    project.previewRevision += 1;
+    await saveProject(project);
+    return Response.json({
+      project: await toPublic(project, user),
+      sectionId,
+    });
+  }
+
+  if (isShopPage(body.pageId)) {
     const category = body.pageId;
     const ready = withShop(spec);
     const items = shopItems(ready, category);
@@ -86,11 +193,39 @@ export async function POST(request: Request) {
       sectionId = created.id;
     } else {
       const target = body.itemId || body.sectionId;
-      const caption = cleanText(body?.title || body?.text || "", 48);
+      const focus =
+        body?.focus === "price"
+          ? "price"
+          : body?.focus === "heading"
+            ? "heading"
+            : body?.focus === "sizes"
+              ? "sizes"
+              : "caption";
       spec = setShopItems(
         ready,
         category,
-        items.map((item) => (item.id === target ? { ...item, caption } : item)),
+        items.map((item) => {
+          if (item.id !== target) return item;
+          if (focus === "price") {
+            if (body?.clear) return { ...item, priceCents: undefined };
+            const raw = cleanText(body?.title || body?.text || body?.bodyText || "", 24);
+            const cents = Number.parseFloat(raw.replace(/[^0-9.]/g, ""));
+            return {
+              ...item,
+              priceCents: Number.isFinite(cents) ? Math.round(cents * 100) : item.priceCents,
+            };
+          }
+          if (focus === "heading") {
+            if (body?.clear) return { ...item, heading: undefined };
+            return { ...item, heading: cleanText(body?.title || body?.text || body?.bodyText || "", 32) };
+          }
+          if (focus === "sizes") {
+            if (body?.clear) return { ...item, sizes: undefined };
+            return { ...item, sizes: item.sizes?.length ? item.sizes : DEFAULT_SHOP_SIZES.slice() };
+          }
+          if (body?.clear) return { ...item, caption: undefined };
+          return { ...item, caption: cleanText(body?.title || body?.text || body?.bodyText || "", 48) };
+        }),
       );
     }
     project.spec = spec;

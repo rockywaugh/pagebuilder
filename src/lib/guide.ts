@@ -1,4 +1,6 @@
-import type { GuideStep } from "./types";
+import { patternOffersCheckout } from "./checkout";
+import { isGridPattern, shopHasHeadings } from "./shop";
+import type { GuideStep, SiteSpec } from "./types";
 
 export const STEPS: GuideStep[] = [
   "purpose",
@@ -11,6 +13,8 @@ export const STEPS: GuideStep[] = [
   "imagery",
   "refine",
   "access",
+  "checkout",
+  "pricing",
 ];
 
 export const ALL_STEPS: GuideStep[] = [...STEPS, "complete"];
@@ -18,10 +22,30 @@ export const ALL_STEPS: GuideStep[] = [...STEPS, "complete"];
 /** Steps a template does not ask. Add to this map as each pattern gets a tighter path. */
 const OMITTED_STEPS: Partial<Record<string, GuideStep[]>> = {
   "commerce-clothing": ["audience"],
+  "commerce-boutique": ["audience"],
+  "commerce-goods": ["audience"],
 };
 
-export function stepsFor(patternId?: string | null): GuideStep[] {
-  const omitted = new Set(OMITTED_STEPS[patternId ?? ""] ?? []);
+export type StepFlags = {
+  checkoutOn?: boolean;
+  hasHeaders?: boolean;
+};
+
+export function flagsFromSpec(spec?: Pick<SiteSpec, "patternId" | "shop" | "checkoutFeature" | "navKind"> | null): StepFlags {
+  return {
+    checkoutOn: spec?.checkoutFeature === "hosted",
+    hasHeaders: spec ? shopHasHeadings(spec as SiteSpec) : true,
+  };
+}
+
+export function omittedSteps(patternId?: string | null, flags?: StepFlags): GuideStep[] {
+  const extra: GuideStep[] = patternOffersCheckout(patternId) ? [] : ["checkout", "pricing"];
+  if (isGridPattern(patternId) && flags?.hasHeaders === false) extra.push("header");
+  return [...(OMITTED_STEPS[patternId ?? ""] ?? []), ...extra];
+}
+
+export function stepsFor(patternId?: string | null, flags?: StepFlags): GuideStep[] {
+  const omitted = new Set(omittedSteps(patternId, flags));
   return STEPS.filter((step) => !omitted.has(step));
 }
 
@@ -94,7 +118,7 @@ export const STEP_COPY: Record<
   imagery: {
     title: "Imagery",
     prompt:
-      "Choose a background and a photo for the page. Drop in your own photos — JPEG, PNG, or WebP, sharp, and suitable for a public page.",
+      "Click the page preview to set a background photo for this page. Each menu page can have its own photo. Hover the page to remove it. Use the cards below to change the page colors.",
     hints: ["Browse backgrounds", "I will add photos next", "Skip images for now"],
   },
   copy: {
@@ -119,6 +143,16 @@ export const STEP_COPY: Record<
     prompt: "Do you want visitors to sign in on this page?",
     hints: ["No login", "Basic login in the files", "PageBuilder managed login"],
   },
+  checkout: {
+    title: "Checkout",
+    prompt: "Do you want PageBuilder to take payments on this page?",
+    hints: ["No checkout", "Add checkout services"],
+  },
+  pricing: {
+    title: "Pricing",
+    prompt: "Add a price to each look. Hover a section and choose Add price.",
+    hints: [],
+  },
   complete: {
     title: "Done",
     prompt: "Your page is ready.",
@@ -130,22 +164,31 @@ export function normalizeStep(step: GuideStep): GuideStep {
   return step === "copy" ? "refine" : step;
 }
 
-export function nextStep(step: GuideStep, patternId?: string | null): GuideStep {
+export function nextStep(step: GuideStep, patternId?: string | null, flags?: StepFlags): GuideStep {
   if (step === "complete") return "complete";
-  if (step === "access") return "complete";
-  if (step === "copy") return nextStep("refine", patternId);
-  const steps = stepsFor(patternId);
+  if (step === "copy") return nextStep("refine", patternId, flags);
+  if (step === "pricing") return "complete";
+  if (step === "checkout" && flags?.checkoutOn === false) return "complete";
+  const steps = stepsFor(patternId, flags);
   const index = steps.indexOf(step);
-  if (index !== -1) return steps[Math.min(index + 1, steps.length - 1)];
+  if (index !== -1) {
+    if (index >= steps.length - 1) return "complete";
+    const after = steps[index + 1];
+    if (step === "checkout" && after === "pricing" && flags?.checkoutOn === false) return "complete";
+    return after;
+  }
   const canonical = STEPS.indexOf(normalizeStep(step));
   const after = STEPS.slice(canonical + 1).find((item) => steps.includes(item));
-  return after ?? "access";
+  return after ?? "complete";
 }
 
-export function previousStep(step: GuideStep, patternId?: string | null): GuideStep | null {
-  if (step === "complete") return previousStep("access", patternId);
-  if (step === "copy") return previousStep("refine", patternId);
-  const steps = stepsFor(patternId);
+export function previousStep(step: GuideStep, patternId?: string | null, flags?: StepFlags): GuideStep | null {
+  if (step === "complete") {
+    const steps = stepsFor(patternId, flags);
+    return steps[steps.length - 1] ?? "access";
+  }
+  if (step === "copy") return previousStep("refine", patternId, flags);
+  const steps = stepsFor(patternId, flags);
   const index = steps.indexOf(step);
   if (index > 0) return steps[index - 1];
   if (index === 0) return null;
@@ -153,12 +196,12 @@ export function previousStep(step: GuideStep, patternId?: string | null): GuideS
   return [...STEPS.slice(0, Math.max(canonical, 0))].reverse().find((item) => steps.includes(item)) ?? null;
 }
 
-export function coerceStep(step: GuideStep, patternId?: string | null): GuideStep {
+export function coerceStep(step: GuideStep, patternId?: string | null, flags?: StepFlags): GuideStep {
   if (step === "complete") return "complete";
   const normalized = normalizeStep(step);
-  const steps = stepsFor(patternId);
+  const steps = stepsFor(patternId, flags);
   if (steps.includes(normalized)) return normalized;
-  return nextStep(normalized, patternId);
+  return nextStep(normalized, patternId, flags);
 }
 
 export function isGuideStep(value: string): value is GuideStep {

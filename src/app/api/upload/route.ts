@@ -1,12 +1,13 @@
 import { LIMITS } from "@/lib/config";
-import { inspectImage } from "@/lib/image-policy";
+import { inspectImage, inspectLogo } from "@/lib/image-policy";
 import { moderateImage } from "@/lib/moderation";
 import { requireProject } from "@/lib/project";
 import { toPublic } from "@/lib/public-project";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { newId } from "@/lib/sanitize";
 import { jsonError, sameOrigin } from "@/lib/security";
-import { isShopCategory, setShopItems, shopItems, withShop } from "@/lib/shop";
+import { assignPageBackground, clearPageBackground, pageUsesBackground } from "@/lib/page-background";
+import { isShopPage, setShopItems, shopItems, withShop } from "@/lib/shop";
 import { entitlementsFor, deleteUpload, listProjectsForOwner, saveProject, saveUpload } from "@/lib/store";
 
 export async function POST(request: Request) {
@@ -38,7 +39,10 @@ export async function POST(request: Request) {
   const file = form.get("file");
   const categoryRaw = String(form.get("category") || "");
   const itemId = String(form.get("itemId") || "");
-  const shopUpload = isShopCategory(categoryRaw);
+  const role = String(form.get("role") || "");
+  const pageId = String(form.get("pageId") || "home");
+  const logoUpload = role === "logo";
+  const shopUpload = isShopPage(categoryRaw);
   if (!(file instanceof File)) return jsonError("Drop a photo file.");
   if (shopUpload) {
     const categoryItems = shopItems(withShop(project.spec), categoryRaw);
@@ -50,7 +54,7 @@ export async function POST(request: Request) {
   }
 
   const bytes = Buffer.from(await file.arrayBuffer());
-  const checked = await inspectImage(bytes, file.name);
+  const checked = logoUpload ? await inspectLogo(bytes, file.name) : await inspectImage(bytes, file.name);
   if (!checked.ok) return jsonError(checked.reason);
 
   const moderated = await moderateImage(checked.webp, "image/webp");
@@ -65,7 +69,7 @@ export async function POST(request: Request) {
     width: checked.width,
     height: checked.height,
     bytes: checked.webp.byteLength,
-    role: shopUpload ? "photo" : "background",
+    role: logoUpload ? "logo" : shopUpload ? "photo" : "background",
     createdAt: new Date().toISOString(),
   });
   if (shopUpload) {
@@ -77,8 +81,10 @@ export async function POST(request: Request) {
         ? [...items, { id: itemId || newId("itm"), imageId: assetId }]
         : items.map((item, i) => (i === index ? { ...item, imageId: assetId } : item));
     project.spec = setShopItems(ready, categoryRaw, nextItems);
+  } else if (logoUpload) {
+    project.spec.logoAssetId = assetId;
   } else {
-    project.spec.backgroundAssetId = assetId;
+    project.spec = assignPageBackground(project.spec, pageId || "home", assetId);
   }
   project.previewRevision += 1;
   await saveProject(project);
@@ -97,6 +103,7 @@ export async function DELETE(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     assetId?: string;
     restoreAssetId?: string;
+    pageId?: string;
   } | null;
   if (!body?.assetId) return jsonError("Choose a photo to remove.");
 
@@ -106,27 +113,22 @@ export async function DELETE(request: Request) {
     return jsonError("That photo is no longer on the page.");
   }
 
-  await deleteUpload(project.id, assetId);
-  project.assets = project.assets.filter((asset) => asset.id !== assetId);
-  project.spec.sections = project.spec.sections.map((section) =>
-    section.imageId === assetId ? { ...section, imageId: undefined } : section,
-  );
-  if (project.spec.shop) {
-    const cats = project.spec.shop.categories;
-    project.spec.shop = {
-      categories: {
-        new: cats.new.map((item) => (item.imageId === assetId ? { ...item, imageId: undefined } : item)),
-        women: cats.women.map((item) => (item.imageId === assetId ? { ...item, imageId: undefined } : item)),
-        men: cats.men.map((item) => (item.imageId === assetId ? { ...item, imageId: undefined } : item)),
-      },
-    };
+  const restore =
+    body.restoreAssetId && project.assets.some((asset) => asset.id === body.restoreAssetId)
+      ? body.restoreAssetId
+      : undefined;
+  const pageId = body.pageId || (project.spec.backgroundAssetId === assetId ? "home" : undefined);
+  if (pageId) {
+    project.spec = clearPageBackground(project.spec, pageId, restore);
   }
-  if (project.spec.backgroundAssetId === assetId) {
-    const restore =
-      body.restoreAssetId && project.assets.some((asset) => asset.id === body.restoreAssetId)
-        ? body.restoreAssetId
-        : undefined;
-    project.spec.backgroundAssetId = restore;
+  const stillUsed =
+    pageUsesBackground(project.spec, assetId) ||
+    project.spec.logoAssetId === assetId ||
+    project.spec.sections.some((section) => section.imageId === assetId) ||
+    Object.values(project.spec.shop?.categories ?? {}).some((items) => items.some((item) => item.imageId === assetId));
+  if (!stillUsed) {
+    await deleteUpload(project.id, assetId);
+    project.assets = project.assets.filter((asset) => asset.id !== assetId);
   }
   project.previewRevision += 1;
   await saveProject(project);

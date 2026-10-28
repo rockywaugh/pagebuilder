@@ -1,3 +1,4 @@
+import { defaultNavPages } from "./compose-pages";
 import { isPlaceholderPageName, LIMITS } from "./config";
 import { emptyShop } from "./shop";
 import { TEMPLATE_MOOD_ID, type FontMood, type HeaderStyle, type SectionType, type SiteSpec, type SiteTheme } from "./types";
@@ -347,11 +348,12 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Boutique",
     family: "commerce",
     market: "Fashion and boutique retail pages",
-    look: "Bone and black, split banner, little decoration.",
+    look: "Name and pages on one row, product grid, labels centered.",
     keywords: ["boutique", "fashion", "atelier", "label", "collection"],
-    headerStyle: "split",
+    headerStyle: "minimal",
     font: "sans",
-    palette: { bg: "#f6f1ea", ink: "#161412", accent: "#1c1c1c", muted: "#7c756c", mood: "boutique" },
+    fontId: "helvetica",
+    palette: { bg: "#ffffff", ink: "#111111", accent: "#111111", muted: "#6b6b6b", mood: "boutique" },
     cta: "Shop the collection",
     headline: (name) => `${name}`,
     sections: secs([
@@ -365,7 +367,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Clothing",
     family: "commerce",
     market: "Apparel and clothing brand pages",
-    look: "Burger menu, New / Women / Men, product grid. High end style look and feel.",
+    look: "New / Women / Men, product grid. High-end look and feel.",
     keywords: ["clothing", "clothes", "apparel", "wear", "garment", "outfit", "wardrobe"],
     headerStyle: "minimal",
     font: "sans",
@@ -383,13 +385,13 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Direct goods",
     family: "commerce",
     market: "Direct-to-consumer product pages",
-    look: "Warm white, sans, feature trio, one accent.",
+    look: "Shop grid, then About and Visit. Warm white, sans, one accent.",
     keywords: ["shop", "store", "product", "goods", "commerce", "brand", "dtc"],
     headerStyle: "minimal",
     font: "sans",
     palette: { bg: "#faf7f2", ink: "#1a1714", accent: "#c45c26", muted: "#7d7468", mood: "goods" },
     cta: "Shop",
-    headline: (name) => `${name}, made to be used`,
+    headline: (name) => `${name}`,
     sections: secs([
       ["story", "Made how", "Materials and why they were chosen."],
       ["features", "The goods", "Three products, named."],
@@ -662,6 +664,7 @@ const TABS_BY_ID: Record<string, string[]> = {
   "studio-photo": ["Work", "About", "Contact"],
   "commerce-clothing": ["New", "Women", "Men"],
   "commerce-boutique": ["Shop", "Look", "Visit"],
+  "commerce-goods": ["Shop", "About", "Visit"],
   "wellness-spa": ["Treatments", "About", "Book"],
   "wellness-fitness": ["Classes", "Membership", "About"],
   "civic-nonprofit": ["Mission", "Programs", "Give"],
@@ -719,9 +722,23 @@ export function applyPattern(spec: SiteSpec, pattern: MarketPattern): SiteSpec {
     ...spec,
     purpose: pattern.name,
     patternId: pattern.id,
+    fontId: pattern.fontId ?? spec.fontId,
     navTabs: chrome.tabs,
-    navKind: pattern.id === "commerce-clothing" ? "burger" : "tabs",
-    shop: pattern.id === "commerce-clothing" ? spec.shop ?? emptyShop(LIMITS.shopStarterSlots) : undefined,
+    navPages: defaultNavPages(chrome.tabs, pattern.id),
+    navKind:
+      pattern.id === "commerce-clothing"
+        ? "burger"
+        : pattern.id === "commerce-boutique"
+          ? "inline"
+          : pattern.id === "commerce-goods"
+            ? "masthead"
+            : "tabs",
+    shop:
+      pattern.id === "commerce-clothing" || pattern.id === "commerce-boutique" || pattern.id === "commerce-goods"
+        ? spec.patternId === pattern.id && spec.shop
+          ? spec.shop
+          : emptyShop({ patternId: pattern.id }, LIMITS.shopStarterSlots)
+        : undefined,
     showLogin: chrome.showLogin,
     showCheckout: chrome.showCheckout,
     theme: {
@@ -738,7 +755,9 @@ export function applyPattern(spec: SiteSpec, pattern: MarketPattern): SiteSpec {
       ...spec.hero,
       headline: pattern.headline(named),
       cta: pattern.cta,
+      subhead: pattern.id === "commerce-goods" ? "" : spec.hero.subhead,
     },
+    audience: pattern.id === "commerce-goods" ? "" : spec.audience,
     sections: pattern.sections.map((section, index) => ({
       id: spec.sections[index]?.id || `sec_${pattern.id}_${index}`,
       type: section.type,

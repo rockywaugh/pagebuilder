@@ -5,7 +5,13 @@ import { jsonError, sameOrigin } from "@/lib/security";
 import { createCheckout } from "@/lib/stripe";
 
 function isKind(value: unknown): value is CheckoutKind {
-  return value === "export" || value === "membership" || value === "hostedLogin" || value === "deploy";
+  return (
+    value === "export" ||
+    value === "membership" ||
+    value === "hostedLogin" ||
+    value === "hostedCheckout" ||
+    value === "deploy"
+  );
 }
 
 export async function POST(request: Request) {

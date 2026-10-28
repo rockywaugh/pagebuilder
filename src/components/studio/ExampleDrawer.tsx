@@ -15,9 +15,9 @@ export function ExampleDrawer({
 
   return (
     <div className="mt-3 grid gap-2">
-      {examples.map((item) => (
+      {examples.map((item, index) => (
         <button
-          key={item.id}
+          key={`${item.id}-${index}`}
           type="button"
           onClick={() => onSelect(item)}
           className={`border px-3 py-2 text-left ${
@@ -31,8 +31,8 @@ export function ExampleDrawer({
           <p className="mt-1 text-xs text-ink-soft">{item.blurb}</p>
           {item.swatches ? (
             <div className="mt-2 flex gap-1">
-              {item.swatches.map((color) => (
-                <span key={color} className="h-4 w-6" style={{ background: color }} />
+              {item.swatches.map((color, index) => (
+                <span key={`${item.id}-${color}-${index}`} className="h-4 w-6" style={{ background: color }} />
               ))}
             </div>
           ) : null}

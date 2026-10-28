@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { newId } from "./sanitize";
-import type { UserRecord } from "./types";
+import type { SavedPaymentMethod, UserRecord } from "./types";
 
 const ROOT = path.join(process.cwd(), "data");
 const DB_PATH = path.join(ROOT, "accounts.sqlite");
@@ -18,9 +18,15 @@ type UserRow = {
   membership_until: string | null;
   hosted_login: number;
   hosted_login_until: string | null;
+  hosted_checkout?: number;
+  hosted_checkout_until?: string | null;
   deploy_plan: number;
   deploy_plan_until: string | null;
   stripe_customer_id: string | null;
+  first_name?: string | null;
+  oauth_provider?: string | null;
+  payout_email?: string | null;
+  payment_method?: string | null;
 };
 
 type PendingRow = {
@@ -63,6 +69,20 @@ function database() {
       created_at TEXT NOT NULL
     );
   `);
+  for (const statement of [
+    "ALTER TABLE users ADD COLUMN hosted_checkout INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN hosted_checkout_until TEXT",
+    "ALTER TABLE users ADD COLUMN first_name TEXT",
+    "ALTER TABLE users ADD COLUMN oauth_provider TEXT",
+    "ALTER TABLE users ADD COLUMN payout_email TEXT",
+    "ALTER TABLE users ADD COLUMN payment_method TEXT",
+  ]) {
+    try {
+      next.exec(statement);
+    } catch {
+      // Column already exists on later boots.
+    }
+  }
   try {
     chmodSync(DB_PATH, 0o600);
   } catch {
@@ -121,6 +141,17 @@ function importLegacyUsers(next: DatabaseSync) {
   renameSync(LEGACY_USERS, `${LEGACY_USERS}.imported`);
 }
 
+function parsePaymentMethod(raw?: string | null): SavedPaymentMethod | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as SavedPaymentMethod;
+    if (!parsed?.id || !parsed.brand || !parsed.label) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 function toUser(row: UserRow): UserRecord {
   return {
     id: row.id,
@@ -131,9 +162,18 @@ function toUser(row: UserRow): UserRecord {
     membershipUntil: row.membership_until,
     hostedLogin: row.hosted_login === 1,
     hostedLoginUntil: row.hosted_login_until,
+    hostedCheckout: row.hosted_checkout === 1,
+    hostedCheckoutUntil: row.hosted_checkout_until ?? null,
     deployPlan: row.deploy_plan === 1,
     deployPlanUntil: row.deploy_plan_until,
     stripeCustomerId: row.stripe_customer_id ?? undefined,
+    firstName: row.first_name ?? undefined,
+    oauthProvider:
+      row.oauth_provider === "google" || row.oauth_provider === "apple" || row.oauth_provider === "password"
+        ? row.oauth_provider
+        : undefined,
+    payoutEmail: row.payout_email ?? undefined,
+    paymentMethod: parsePaymentMethod(row.payment_method),
   };
 }
 
@@ -154,8 +194,10 @@ export function upsertUser(user: UserRecord) {
     .prepare(`
       INSERT INTO users (
         id, email, password_hash, created_at, membership, membership_until,
-        hosted_login, hosted_login_until, deploy_plan, deploy_plan_until, stripe_customer_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        hosted_login, hosted_login_until, hosted_checkout, hosted_checkout_until,
+        deploy_plan, deploy_plan_until, stripe_customer_id, first_name, oauth_provider,
+        payout_email, payment_method
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         email = excluded.email,
         password_hash = excluded.password_hash,
@@ -164,9 +206,15 @@ export function upsertUser(user: UserRecord) {
         membership_until = excluded.membership_until,
         hosted_login = excluded.hosted_login,
         hosted_login_until = excluded.hosted_login_until,
+        hosted_checkout = excluded.hosted_checkout,
+        hosted_checkout_until = excluded.hosted_checkout_until,
         deploy_plan = excluded.deploy_plan,
         deploy_plan_until = excluded.deploy_plan_until,
-        stripe_customer_id = excluded.stripe_customer_id
+        stripe_customer_id = excluded.stripe_customer_id,
+        first_name = excluded.first_name,
+        oauth_provider = excluded.oauth_provider,
+        payout_email = excluded.payout_email,
+        payment_method = excluded.payment_method
     `)
     .run(
       user.id,
@@ -177,9 +225,15 @@ export function upsertUser(user: UserRecord) {
       user.membershipUntil,
       user.hostedLogin ? 1 : 0,
       user.hostedLoginUntil ?? null,
+      user.hostedCheckout ? 1 : 0,
+      user.hostedCheckoutUntil ?? null,
       user.deployPlan ? 1 : 0,
       user.deployPlanUntil ?? null,
       user.stripeCustomerId ?? null,
+      user.firstName ?? null,
+      user.oauthProvider ?? null,
+      user.payoutEmail ?? null,
+      user.paymentMethod ? JSON.stringify(user.paymentMethod) : null,
     );
 }
 

@@ -95,9 +95,9 @@ function OptionCard({
         </span>
       ) : (
         <span className="mt-3 flex gap-1">
-          {(option.swatches ?? []).slice(0, 4).map((color) => (
+          {(option.swatches ?? []).slice(0, 4).map((color, index) => (
             <span
-              key={color}
+              key={`${color}-${index}`}
               className="h-2 w-2 rounded-full border border-black/10"
               style={{ background: color }}
             />
@@ -136,6 +136,7 @@ function PickerCarousel({
   const [visible, setVisible] = useState(3);
   const [cardPx, setCardPx] = useState(0);
   const [page, setPage] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const gap = 8;
 
   useEffect(() => {
@@ -164,13 +165,15 @@ function PickerCarousel({
   }, [page, maxPage]);
 
   useEffect(() => {
+    setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }, []);
+
+  useEffect(() => {
     if (selectedIndex < 0 || lastSnap.current === selectedSnap) return;
     lastSnap.current = selectedSnap;
     setPage(Math.floor(selectedIndex / visible));
   }, [selectedIndex, selectedSnap, visible]);
 
-  const reduceMotion =
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const step = (cardPx + gap) * visible;
 
   return (
@@ -194,9 +197,9 @@ function PickerCarousel({
             transition: reduceMotion ? "none" : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
           }}
         >
-          {items.map((item) => (
+          {items.map((item, index) => (
             <div
-              key={item.id}
+              key={`${item.id}-${index}`}
               className="shrink-0"
               style={{ width: cardPx > 0 ? cardPx : 140, flex: "0 0 auto" }}
             >

@@ -1,28 +1,68 @@
-import { isShopCategory } from "./shop";
+import {
+  BOUTIQUE_CATEGORY_IDS,
+  CLOTHING_CATEGORY_IDS,
+  GOODS_NAV_PAGES,
+  GOODS_NAV_TABS,
+  isGridPattern,
+  isShopPage,
+} from "./shop";
 import { newId } from "./sanitize";
-import type { SiteSection, SiteSpec } from "./types";
+import type { ComposePageId, SiteSection, SiteSpec } from "./types";
 
-export type ComposePageId = "home" | "about" | "contact" | "new" | "women" | "men";
+export type { ComposePageId } from "./types";
 
 export type SectionEdit = {
   pageId: ComposePageId;
   mode: "edit" | "add" | "remove";
-  kind: "body" | "footer" | "image";
+  kind: "body" | "footer" | "image" | "nav" | "background";
   sectionId?: string;
   afterId?: string;
   itemId?: string;
+  focus?: "photo" | "caption" | "price" | "heading" | "sizes" | "reset";
 };
 
-export function pageForTab(tab: string): ComposePageId {
+export function pageForTab(tab: string, patternId?: string): ComposePageId {
   const hay = tab.toLowerCase();
-  if (isShopCategory(hay)) return hay;
+  if (patternId === "commerce-goods") {
+    if (/\babout|mission|people\b/.test(hay)) return "about";
+    if (/\bcontact|visit|hours|book|reserve\b/.test(hay)) return "contact";
+    return "shop";
+  }
+  if (patternId && isGridPattern(patternId) && isShopPage(hay)) return hay;
   if (/\babout|mission|people\b/.test(hay)) return "about";
   if (/\bcontact|visit|hours|book|reserve\b/.test(hay)) return "contact";
   return "home";
 }
 
+function goodsNavPages(pages: ComposePageId[] | undefined, tabs: string[]): ComposePageId[] {
+  if (pages?.length === tabs.length) {
+    return pages.map((id, index) => {
+      const tab = tabs[index] || "";
+      if (/\babout|mission|people\b/.test(tab) || id === "about") return "about";
+      if (/\bcontact|visit|hours|book|reserve\b/.test(tab) || id === "contact") return "contact";
+      return "shop";
+    });
+  }
+  return GOODS_NAV_PAGES.slice();
+}
+
+export function defaultNavPages(tabs: string[], patternId?: string): ComposePageId[] {
+  if (patternId === "commerce-clothing") return CLOTHING_CATEGORY_IDS.slice();
+  if (patternId === "commerce-boutique") return BOUTIQUE_CATEGORY_IDS.slice();
+  if (patternId === "commerce-goods") return goodsNavPages(undefined, tabs);
+  return tabs.map((tab) => pageForTab(tab, patternId));
+}
+
+export function navPagesFor(spec: Pick<SiteSpec, "navTabs" | "navPages" | "patternId">, tabs = spec.navTabs ?? []): ComposePageId[] {
+  if (spec.patternId === "commerce-goods") return goodsNavPages(spec.navPages, tabs);
+  if (spec.navPages?.length === tabs.length) return spec.navPages;
+  return defaultNavPages(tabs, spec.patternId);
+}
+
 export function editorTabs(tabs: string[], patternId?: string): string[] {
-  if (patternId === "commerce-clothing") return ["New", "Women", "Men"];
+  if (patternId === "commerce-clothing") return tabs.length ? tabs : ["New", "Women", "Men"];
+  if (patternId === "commerce-boutique") return tabs.length ? tabs : ["Shop", "Look", "Visit"];
+  if (patternId === "commerce-goods") return tabs.length ? tabs : GOODS_NAV_TABS.slice();
   const next = [...tabs];
   if (!next.some((tab) => /about/i.test(tab))) next.push("About");
   if (!next.some((tab) => /\bcontact|visit\b/i.test(tab))) next.push("Contact");
@@ -30,7 +70,9 @@ export function editorTabs(tabs: string[], patternId?: string): string[] {
 }
 
 export function defaultComposePage(patternId?: string): ComposePageId {
-  return patternId === "commerce-clothing" ? "new" : "home";
+  if (patternId === "commerce-clothing") return "new";
+  if (patternId === "commerce-boutique" || patternId === "commerce-goods") return "shop";
+  return "home";
 }
 
 export const DEFAULT_NEW_SECTION = {

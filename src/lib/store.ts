@@ -151,6 +151,9 @@ export function entitlementsFor(
   const hostedLogin =
     !!user?.hostedLogin &&
     (!user.hostedLoginUntil || new Date(user.hostedLoginUntil) > new Date());
+  const hostedCheckout =
+    !!user?.hostedCheckout &&
+    (!user.hostedCheckoutUntil || new Date(user.hostedCheckoutUntil) > new Date());
   const deployPlan =
     !!user?.deployPlan &&
     (!user.deployPlanUntil || new Date(user.deployPlanUntil) > new Date());
@@ -159,6 +162,8 @@ export function entitlementsFor(
     exportUnlocked: project.exportUnlocked || membership,
     membership,
     hostedLogin,
+    hostedCheckout,
+    hasPaymentMethod: !!user?.paymentMethod,
     deployPlan,
     deploySlots: membership
       ? deployPlan

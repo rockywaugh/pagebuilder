@@ -1,5 +1,5 @@
 import { currentUser } from "@/lib/auth";
-import { exportHtml, exportLoginHtml } from "@/lib/html-export";
+import { exportCheckoutHtml, exportHtml, exportLoginHtml } from "@/lib/html-export";
 import { requireProject } from "@/lib/project";
 import { entitlementsFor, listProjectsForOwner } from "@/lib/store";
 import { jsonError, sameOrigin } from "@/lib/security";
@@ -19,13 +19,21 @@ export async function GET(request: Request) {
   }
 
   const url = new URL(request.url);
-  const loginFile = url.searchParams.get("file") === "login";
-  if (loginFile && project.loginFeature === "none") {
+  const file = url.searchParams.get("file");
+  if (file === "login" && project.loginFeature === "none") {
     return jsonError("This page has no login file.", 404);
   }
+  if (file === "checkout" && project.checkoutFeature !== "hosted") {
+    return jsonError("This page has no checkout file.", 404);
+  }
 
-  const html = loginFile ? exportLoginHtml(project) : await exportHtml(project);
-  const name = `${slugify(project.spec.name)}${loginFile ? "-login" : ""}.html`;
+  const html =
+    file === "login"
+      ? exportLoginHtml(project)
+      : file === "checkout"
+        ? exportCheckoutHtml(project)
+        : await exportHtml(project);
+  const name = `${slugify(project.spec.name)}${file === "login" ? "-login" : file === "checkout" ? "-checkout" : ""}.html`;
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

@@ -22,8 +22,11 @@ async function writeSites(index: SiteIndex) {
   await writeFile(SITES, JSON.stringify(index, null, 2));
 }
 
-export function publishedFile(slug: string, kind: "index" | "login"): string {
-  const name = kind === "login" ? `${slug}.login.html` : `${slug}.html`;
+export type PublishedKind = "index" | "login" | "checkout";
+
+export function publishedFile(slug: string, kind: PublishedKind): string {
+  const name =
+    kind === "login" ? `${slug}.login.html` : kind === "checkout" ? `${slug}.checkout.html` : `${slug}.html`;
   return path.join(PUBLISHED, name);
 }
 
@@ -55,6 +58,11 @@ export async function unpublishProject(project: Project) {
   } catch {
     // already gone
   }
+  try {
+    await unlink(publishedFile(slug, "checkout"));
+  } catch {
+    // already gone
+  }
   const index = await readSites();
   if (index[slug]?.projectId === project.id) delete index[slug];
   await writeSites(index);
@@ -70,12 +78,12 @@ export async function rememberSiteSlug(slug: string, projectId: string) {
   await writeSites(index);
 }
 
-export async function writePublishedPage(slug: string, kind: "index" | "login", html: string) {
+export async function writePublishedPage(slug: string, kind: PublishedKind, html: string) {
   await mkdir(PUBLISHED, { recursive: true });
   await writeFile(publishedFile(slug, kind), html);
 }
 
-export async function readPublishedPage(slug: string, kind: "index" | "login"): Promise<string | null> {
+export async function readPublishedPage(slug: string, kind: PublishedKind): Promise<string | null> {
   if (!isValidSiteSlug(slug)) return null;
   try {
     return await readFile(publishedFile(slug, kind), "utf8");
@@ -87,7 +95,9 @@ export async function readPublishedPage(slug: string, kind: "index" | "login"): 
 export async function listPublishedSlugs(): Promise<string[]> {
   try {
     const files = await readdir(PUBLISHED);
-    return files.filter((file) => file.endsWith(".html") && !file.endsWith(".login.html")).map((file) => file.replace(/\.html$/, ""));
+    return files
+      .filter((file) => file.endsWith(".html") && !file.endsWith(".login.html") && !file.endsWith(".checkout.html"))
+      .map((file) => file.replace(/\.html$/, ""));
   } catch {
     return [];
   }

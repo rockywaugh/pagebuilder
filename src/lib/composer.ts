@@ -1,7 +1,7 @@
 import { applyBrief, applyRefine, briefApplied, describeBrief, intentForStep, matchHeader } from "./brief";
 import { DEFAULT_PAGE_NAME } from "./config";
 import { applyExample, EXAMPLES, headerFromExample, searchExamples } from "./examples-catalog";
-import { nextStep, normalizeStep, STEP_COPY } from "./guide";
+import { flagsFromSpec, nextStep, normalizeStep, STEP_COPY } from "./guide";
 import { stripMarkup } from "./sanitize";
 import {
   applyFont,
@@ -107,7 +107,7 @@ export function applyUserTurn(
   step = normalizeStep(step);
   if (options?.skip || /^skip$/i.test(text)) {
     if (step === "refine") {
-      const next = options?.advance === false ? step : nextStep(step, spec.patternId);
+      const next = options?.advance === false ? step : nextStep(step, spec.patternId, flagsFromSpec(spec));
       return {
         spec,
         step: next,
@@ -117,15 +117,26 @@ export function applyUserTurn(
       };
     }
     if (step === "access") {
+      const next = options?.advance === false ? step : nextStep(step, spec.patternId, flagsFromSpec(spec));
       return {
         spec: { ...spec, showLogin: false },
-        step: options?.advance === false ? step : "complete",
-        assistant: STEP_COPY.complete.prompt,
-        suggestions: [],
+        step: next,
+        assistant: STEP_COPY[next].prompt,
+        suggestions: STEP_COPY[next].hints,
         confident: true,
       };
     }
-    const next = options?.advance === false ? step : nextStep(step, spec.patternId);
+    if (step === "checkout") {
+      const next = options?.advance === false ? step : nextStep(step, spec.patternId, { checkoutOn: false });
+      return {
+        spec: { ...spec, checkoutFeature: "none" },
+        step: next,
+        assistant: STEP_COPY[next].prompt,
+        suggestions: STEP_COPY[next].hints,
+        confident: true,
+      };
+    }
+    const next = options?.advance === false ? step : nextStep(step, spec.patternId, flagsFromSpec(spec));
     return {
       spec,
       step: next,
@@ -144,9 +155,9 @@ export function applyUserTurn(
     };
     return {
       spec: next,
-      step: options?.advance === false ? step : step === "imagery" ? nextStep(step, spec.patternId) : step,
+      step: options?.advance === false ? step : step === "imagery" ? nextStep(step, spec.patternId, flagsFromSpec(spec)) : step,
       assistant: `Using ${exampleId.replace("-", " ")}. The plate is reprinting on the right.`,
-      suggestions: STEP_COPY[options?.advance === false || step !== "imagery" ? step : nextStep(step, spec.patternId)].hints,
+      suggestions: STEP_COPY[options?.advance === false || step !== "imagery" ? step : nextStep(step, spec.patternId, flagsFromSpec(spec))].hints,
       exampleId,
       confident: true,
     };
@@ -168,7 +179,7 @@ export function applyUserTurn(
   }
 
   let nextSpec = { ...spec, theme: { ...spec.theme }, hero: { ...spec.hero } };
-  let next: GuideStep = nextStep(step, spec.patternId);
+  let next: GuideStep = nextStep(step, spec.patternId, flagsFromSpec(spec));
   let assistant = "";
 
   switch (step) {
@@ -282,6 +293,8 @@ export function applyUserTurn(
       break;
     }
     case "access":
+    case "checkout":
+    case "pricing":
     case "complete":
       next = step;
       assistant = STEP_COPY[step].prompt;

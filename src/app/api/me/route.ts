@@ -36,6 +36,10 @@ export async function GET() {
           membership: user.membership,
           membershipUntil: user.membershipUntil,
           hostedLogin: !!user.hostedLogin,
+          hostedCheckout: !!user.hostedCheckout,
+          firstName: user.firstName ?? null,
+          hasPaymentMethod: !!user.paymentMethod,
+          paymentMethodLabel: user.paymentMethod?.label ?? null,
           deployPlan: !!user.deployPlan,
         }
       : null,

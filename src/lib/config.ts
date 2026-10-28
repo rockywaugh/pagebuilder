@@ -9,7 +9,9 @@ export const PRICES = {
   exportUsd: 29,
   membershipUsd: 19,
   hostedLoginUsd: 5,
+  hostedCheckoutUsd: 5,
   deployUsd: 10,
+  checkoutFeeRate: 0.1,
 } as const;
 
 /** Path segments that must never become a published site URL. */
@@ -53,6 +55,17 @@ export const LIMITS = {
   chatPerHour: 200,
   uploadsPerHour: 20,
   searchPerHour: 120,
+} as const;
+
+export const LOGO_RULES = {
+  allowedMime: ["image/jpeg", "image/png", "image/webp"] as const,
+  uploadMaxBytes: 2 * 1024 * 1024,
+  minWidth: 48,
+  minHeight: 24,
+  maxWidth: 1600,
+  maxHeight: 800,
+  outputMaxWidth: 640,
+  maxBytes: 400 * 1024,
 } as const;
 
 export const IMAGE_RULES = {

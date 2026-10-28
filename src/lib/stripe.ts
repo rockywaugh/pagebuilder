@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { PRICES, publicAppUrl } from "./config";
 
-export type CheckoutKind = "export" | "membership" | "hostedLogin" | "deploy";
+export type CheckoutKind = "export" | "membership" | "hostedLogin" | "hostedCheckout" | "deploy";
 
 export function stripeClient() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -23,6 +23,7 @@ export async function createCheckout(opts: {
   const exportPrice = process.env.STRIPE_PRICE_EXPORT;
   const memberPrice = process.env.STRIPE_PRICE_MEMBERSHIP;
   const hostedPrice = process.env.STRIPE_PRICE_HOSTED_LOGIN;
+  const hostedCheckoutPrice = process.env.STRIPE_PRICE_HOSTED_CHECKOUT;
   const deployPrice = process.env.STRIPE_PRICE_DEPLOY;
   const returnTo = opts.returnTo === "/account" ? "/account" : "/studio";
   const success = `${app}${returnTo}?paid=${opts.kind}`;
@@ -75,6 +76,33 @@ export async function createCheckout(opts: {
                 recurring: { interval: "month" },
                 unit_amount: PRICES.deployUsd * 100,
                 product_data: { name: "PageBuilder deploy · up to 2 live pages" },
+              },
+            },
+          ],
+    });
+  }
+
+  if (opts.kind === "hostedCheckout") {
+    return stripe.checkout.sessions.create({
+      mode: "subscription",
+      customer_email: opts.email,
+      success_url: success,
+      cancel_url: cancel,
+      metadata: {
+        kind: "hostedCheckout",
+        projectId: opts.projectId,
+        userId: opts.userId,
+      },
+      line_items: hostedCheckoutPrice
+        ? [{ price: hostedCheckoutPrice, quantity: 1 }]
+        : [
+            {
+              quantity: 1,
+              price_data: {
+                currency: "usd",
+                recurring: { interval: "month" },
+                unit_amount: PRICES.hostedCheckoutUsd * 100,
+                product_data: { name: "PageBuilder checkout services" },
               },
             },
           ],

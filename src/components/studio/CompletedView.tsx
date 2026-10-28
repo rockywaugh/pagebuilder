@@ -234,7 +234,7 @@ export function CompletedView({
                     const label = page.name.trim();
                     return (
                       <button
-                        key={page.id}
+                        key={`${page.id}-${index}`}
                         type="button"
                         role="tab"
                         aria-selected={active}

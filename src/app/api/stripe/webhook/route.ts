@@ -54,6 +54,17 @@ export async function POST(request: Request) {
         await saveUser(user);
       }
     }
+    if (kind === "hostedCheckout" && userId) {
+      const user = await findUserById(userId);
+      if (user) {
+        user.hostedCheckout = true;
+        const until = new Date();
+        until.setMonth(until.getMonth() + 1);
+        user.hostedCheckoutUntil = until.toISOString();
+        if (typeof session.customer === "string") user.stripeCustomerId = session.customer;
+        await saveUser(user);
+      }
+    }
     if (kind === "hostedLogin" && userId) {
       const user = await findUserById(userId);
       if (user) {
