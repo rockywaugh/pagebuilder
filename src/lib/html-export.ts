@@ -10,6 +10,7 @@ import {
   isBoutiqueSpec,
   isGoodsSpec,
   isShopSpec,
+  shopNavKind,
   SHOP_NAV_BREAKPOINT,
   SHOP_NAV_MAX_ROWS,
   shopPageIds,
@@ -67,24 +68,30 @@ img { max-width: 100%; display: block; }
 .topbar.inline .inline-tabs { display: flex; flex-wrap: wrap; gap: 10px 16px; min-width: 13rem; flex: 1 1 auto; align-content: flex-start; }
 .topbar.inline .inline-tabs a { color: var(--muted); text-decoration: none; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .topbar.inline .inline-tabs a.active { color: var(--ink); font-weight: 600; }
+.shop-chrome { position: relative; }
 .shop-chrome .shop-compact { display: none; }
 .shop-chrome .shop-wide { display: flex; }
+.shop-chrome .masthead-wide.shop-wide { flex-direction: column; width: 100%; }
 @media (max-width: ${SHOP_NAV_BREAKPOINT - 1}px) {
   .shop-chrome .shop-wide { display: none; }
   .shop-chrome .shop-compact { display: flex; }
 }
 .shop-chrome.is-compact .shop-wide { display: none; }
 .shop-chrome.is-compact .shop-compact { display: flex; }
+@media (min-width: ${SHOP_NAV_BREAKPOINT}px) {
+  .shop-chrome:not(.is-compact) [data-drawer] { display: none; }
+}
 .drawer.from-right { left: auto; right: 0; border-left: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-right: 0; transform: translateX(100%); }
 .drawer.from-right.open { transform: translateX(0); }
-.masthead-wide { display: flex; flex-direction: column; }
-.masthead-top { display: flex; align-items: center; justify-content: space-between; position: relative; padding: 14px 18px 8px; }
+.masthead-wide { display: flex; flex-direction: column; width: 100%; }
+.masthead-top { display: flex; align-items: center; justify-content: space-between; position: relative; width: 100%; padding: 14px 18px 8px; }
 .masthead-search { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .masthead-search svg { display: block; }
 .masthead-top .wordmark { position: absolute; left: 50%; transform: translateX(-50%); }
-.shop-chrome.masthead + header .wordmark,
-.shop-chrome.masthead + .split .wordmark,
-.shop-chrome.masthead + .center .wordmark { display: none; }
+.shop-chrome + header .wordmark,
+.shop-chrome + .split .wordmark,
+.shop-chrome + .center .wordmark,
+.shop-chrome + .page > .wordmark { display: none; }
 .masthead-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; padding: 8px 18px 14px; }
 .masthead-tabs a { color: var(--muted); text-decoration: none; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .masthead-tabs a.active { color: var(--ink); font-weight: 600; }
@@ -123,8 +130,10 @@ img { max-width: 100%; display: block; }
 .shop-page { max-width: 1280px; margin: 0 auto; padding: 28px 18px 72px; }
 .shop-page .eyebrow { letter-spacing: 0.16em; text-transform: uppercase; font-size: 11px; color: var(--muted); margin: 0 0 18px; }
 .shop-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 10px; row-gap: 10px; }
+@media (max-width: 700px) { .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .shop-item { min-width: 0; display: grid; grid-template-rows: subgrid; grid-row: span 3; }
 .shop-slot { aspect-ratio: 3 / 4; background: color-mix(in srgb, var(--ink) 6%, transparent); overflow: hidden; }
+.shop-slot:empty { outline: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
 .shop-slot img { width: 100%; height: 100%; object-fit: cover; }
 .shop-heading:empty, .shop-meta:empty { margin: 0; padding: 0; min-height: 0; }
 .shop-caption, .shop-price { margin: 8px 0 0; font-size: 13px; }
@@ -348,6 +357,8 @@ function shopScript(project: Project) {
       link.addEventListener("click", function () {
         drawer.querySelectorAll("a").forEach(function (item) { item.classList.remove("active"); });
         link.classList.add("active");
+        drawer.classList.remove("open");
+        btn.setAttribute("aria-expanded", "false");
       });
     });
   }
@@ -365,6 +376,10 @@ function shopScript(project: Project) {
       rows[tabs.children[i].offsetTop] = 1;
     }
     if (Object.keys(rows).length > ${SHOP_NAV_MAX_ROWS}) chrome.classList.add("is-compact");
+    if (!chrome.classList.contains("is-compact") && drawer) {
+      drawer.classList.remove("open");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    }
   }
   if (chrome && tabs) {
     shopNavMode();
@@ -437,16 +452,18 @@ function pageNav(project: Project, burger = false, logoUrl = "") {
   const checkoutOn = project.checkoutFeature === "hosted" || spec.checkoutFeature === "hosted";
   const pageName = pageNameOf(spec);
   const home = project.publishedSlug ? `/${project.publishedSlug}` : "./index.html";
-  const hrefs = isShopSpec(spec) && !isGoodsSpec(spec) ? shopPageIds(spec) : navPagesFor(spec, tabs);
+  const hrefs = navPagesFor(spec, tabs);
   const actions = `
       <div class="top-actions">
         ${showLogin ? `<a href="${login || "#login"}" data-login>Log in</a>` : ""}
         ${showCheckout ? `<a href="#cart" class="bag" data-cart aria-label="Checkout">Bag<span class="bag-count" data-cart-count hidden></span></a>` : ""}
       </div>`;
 
-  if (isShopSpec(spec) || isGoodsSpec(spec) || burger) {
+  const kind = spec.navKind && spec.navKind !== "tabs" ? spec.navKind : shopNavKind(spec);
+  if (kind !== "tabs") {
     const boutique = isBoutiqueSpec(spec);
-    const goods = isGoodsSpec(spec);
+    const masthead = kind === "masthead";
+    const goods = isGoodsSpec(spec) || masthead;
     const links = tabs
       .map((tab, index) => {
         const id = hrefs[index] || stripMarkup(tab).toLowerCase();
@@ -545,7 +562,7 @@ async function pageBackgroundCss(project: Project) {
       const photo = (await sampleAverageRgb(bytes)) ?? FALLBACK_PHOTO;
       const type = fadedTypeColors(project.spec.theme, photo);
       const wash = Math.round(PAGE_WASH * 100);
-      const sel = page === "home" ? "body, #home" : `#${page}`;
+      const sel = page === "home" || page === "shop" ? "body, #home, #shop" : `#${page}`;
       return `${sel} { --ink: ${type.ink}; --muted: ${type.muted}; color: var(--ink); background-image: linear-gradient(color-mix(in srgb, var(--bg) ${wash}%, transparent), color-mix(in srgb, var(--bg) ${wash}%, transparent)), url('${url}'); background-size: cover; background-position: center; }`;
     }),
   );
@@ -570,7 +587,6 @@ export async function exportHtml(project: Project, options?: { tracking?: boolea
     const shopReady = withShop(spec);
     const ids = shopPageIds(shopReady);
     const boutique = isBoutiqueSpec(shopReady);
-    const goods = isGoodsSpec(shopReady);
     const pages = await Promise.all(
       ids.map(async (category, index) => {
         const items = (shopReady.shop?.categories[category] ?? []).slice(0, LIMITS.shopImagesPerCategory);
@@ -608,9 +624,12 @@ export async function exportHtml(project: Project, options?: { tracking?: boolea
     </section>`;
       }),
     );
-    const extras = goods
-      ? withExtraPages(spec)
-      : null;
+    const extras =
+      navPagesFor(spec).some((id) => id === "about" || id === "contact") &&
+      !shopPageIds(shopReady).includes("about") &&
+      !shopPageIds(shopReady).includes("contact")
+        ? withExtraPages(spec)
+        : null;
     const extraMarkup = extras
       ? [
           ...extras.extraPages!.about.map(
@@ -695,7 +714,7 @@ export async function exportHtml(project: Project, options?: { tracking?: boolea
     spec,
     pageName,
     body,
-    `${trackingMarkup(project, options?.tracking === true)}${isGoodsSpec(spec) || showCheckoutChrome(project) ? shopScript(project) : ""}`,
+    `${trackingMarkup(project, options?.tracking === true)}${shopScript(project)}`,
     backgroundCss,
   );
 }
@@ -794,32 +813,15 @@ export function exportCheckoutHtml(project: Project, options?: { tracking?: bool
       <div class="login-card">
         <p class="wordmark">${stripMarkup(pageName)}</p>
         <h1>Checkout</h1>
-        <p class="sub">Visa, American Express, Mastercard, Discover, PayPal, Google Pay, and Apple Pay.</p>
+        <p class="sub">Pay securely with Stripe. Visa, Mastercard, American Express, wallets, and more.</p>
         <div data-cart-lines></div>
-        <p class="login-note">Total <strong data-cart-total>$0.00</strong>. PageBuilder keeps ${fee}% of the purchase. Orders are emailed. PageBuilder is not responsible for shipping.</p>
-        <div class="pay-methods">
-          <button type="button" class="active" data-brand="visa">Visa</button>
-          <button type="button" data-brand="amex">American Express</button>
-          <button type="button" data-brand="mastercard">Mastercard</button>
-          <button type="button" data-brand="discover">Discover</button>
-          <button type="button" data-brand="paypal">PayPal</button>
-          <button type="button" data-brand="googlepay">Google Pay</button>
-          <button type="button" data-brand="applepay">Apple Pay</button>
-        </div>
+        <p class="login-note">Total <strong data-cart-total>$0.00</strong>. PageBuilder keeps ${fee}% of the purchase as the platform fee. Orders are emailed. PageBuilder is not responsible for shipping.</p>
         <form id="pay-form">
           <label for="pay-name">Name</label>
           <input id="pay-name" name="name" required />
           <label for="pay-email">Email</label>
           <input id="pay-email" name="email" type="email" required />
-          <div data-card-fields>
-            <label for="pay-number">Card number</label>
-            <input id="pay-number" name="number" inputmode="numeric" autocomplete="cc-number" />
-            <label for="pay-exp">Expiry</label>
-            <input id="pay-exp" name="expiry" placeholder="MM/YY" autocomplete="cc-exp" />
-            <label for="pay-cvc">CVC</label>
-            <input id="pay-cvc" name="cvc" inputmode="numeric" autocomplete="cc-csc" />
-          </div>
-          <button type="submit">Place order</button>
+          <button type="submit">Pay with Stripe</button>
         </form>
         <p class="login-note" data-pay-note></p>
       </div>
@@ -829,8 +831,7 @@ export function exportCheckoutHtml(project: Project, options?: { tracking?: bool
 <script>
 (function () {
   var key = "pb-cart-${project.id}";
-  var wallet = { paypal: 1, googlepay: 1, applepay: 1 };
-  var brand = "visa";
+  var site = ${JSON.stringify(slug)};
   function money(cents) { return "$" + (Math.max(0, cents) / 100).toFixed(2); }
   function readCart() { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; } }
   function render() {
@@ -848,13 +849,6 @@ export function exportCheckoutHtml(project: Project, options?: { tracking?: bool
     var sum = ids.reduce(function (n, id) { return n + cart[id].priceCents * cart[id].qty; }, 0);
     if (total) total.textContent = money(sum);
   }
-  document.querySelectorAll("[data-brand]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      brand = button.getAttribute("data-brand");
-      document.querySelectorAll("[data-brand]").forEach(function (item) { item.classList.toggle("active", item === button); });
-      document.querySelector("[data-card-fields]").hidden = !!wallet[brand];
-    });
-  });
   document.getElementById("pay-form").addEventListener("submit", function (event) {
     event.preventDefault();
     var cart = readCart();
@@ -868,14 +862,15 @@ export function exportCheckoutHtml(project: Project, options?: { tracking?: bool
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        site: site,
         items: items,
         buyerEmail: document.getElementById("pay-email").value,
-        buyerName: document.getElementById("pay-name").value,
-        methodLabel: brand
+        buyerName: document.getElementById("pay-name").value
       })
     }).then(function (res) { return res.json(); }).then(function (data) {
       var note = document.querySelector("[data-pay-note]");
       if (!data.ok) { note.textContent = data.error || "Could not place that order."; return; }
+      if (data.url) { location.href = data.url; return; }
       localStorage.removeItem(key);
       note.textContent = "Order " + data.orderId + " is on its way by email. Total " + data.total + ".";
     });

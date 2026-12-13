@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { TEMPLATE_MOOD_ID } from "@/lib/types";
+import { CyclingPreview } from "./CyclingPreview";
 import { YourPagesButton } from "./YourPagesButton";
 import type { PublicProject } from "@/lib/public-project";
 
@@ -108,11 +109,20 @@ function OptionCard({
   );
 }
 
-function PhonePreview({ src, alt }: { src: string; alt: string }) {
+function PhonePreview({ project }: { project: PublicProject }) {
   return (
     <div className="mx-auto max-h-[min(52vh,560px)] w-[min(100%,240px)] overflow-hidden rounded-[1.7rem] border border-ink/10 bg-[#0c0b09] p-2">
       <div className="overflow-hidden rounded-[1.3rem] bg-paper">
-        <img src={src} alt={alt} className="block w-full select-none" draggable={false} />
+        {project.compose ? (
+          <CyclingPreview key={`${project.id}-${project.previewRevision}`} compose={project.compose} />
+        ) : (
+          <img
+            src={`/api/preview?v=${project.previewRevision}`}
+            alt={`${project.pattern?.name ?? "Page"} template preview`}
+            className="block w-full select-none"
+            draggable={false}
+          />
+        )}
       </div>
     </div>
   );
@@ -473,10 +483,7 @@ export function SetupWizard({
                 {project.font ? ` · ${project.font.name}` : ""}
               </p>
               <div className="mt-4">
-                <PhonePreview
-                  src={`/api/preview?v=${project.previewRevision}`}
-                  alt={`${project.pattern.name} template preview`}
-                />
+                <PhonePreview project={project} />
               </div>
             </div>
           ) : null}

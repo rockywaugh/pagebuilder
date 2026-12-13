@@ -92,6 +92,12 @@ export async function readPublishedPage(slug: string, kind: PublishedKind): Prom
   }
 }
 
+export async function findProjectIdBySlug(slug: string): Promise<string | null> {
+  if (!isValidSiteSlug(slug)) return null;
+  const index = await readSites();
+  return index[slug]?.projectId ?? null;
+}
+
 export async function listPublishedSlugs(): Promise<string[]> {
   try {
     const files = await readdir(PUBLISHED);

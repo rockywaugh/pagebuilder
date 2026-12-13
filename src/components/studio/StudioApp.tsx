@@ -274,12 +274,7 @@ function StudioStage({
       setSectionEdit(null);
     } else {
       setComposePage((current) =>
-        project.pattern?.id === "commerce-clothing" && current === "home"
-          ? "new"
-          : (project.pattern?.id === "commerce-boutique" || project.pattern?.id === "commerce-goods") &&
-              current === "home"
-            ? "shop"
-          : current,
+        current === "home" ? defaultComposePage(project.pattern?.id) : current,
       );
     }
   }, [project.step, project.pattern?.id]);

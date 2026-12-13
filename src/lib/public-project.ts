@@ -1,7 +1,8 @@
 import { isPlaceholderPageName } from "./config";
 import { editorTabs, navPagesFor, withExtraPages, type ComposePageId } from "./compose-pages";
 import { backgroundIdForPage, backgroundIdsByPage } from "./page-background";
-import { defaultPageLabel, isGoodsSpec, isShopSpec, shopNavKind, shopPageIds, withShop } from "./shop";
+import { patternLayout } from "./pattern-layout";
+import { defaultPageLabel, isShopSpec, shopNavKind, shopPageIds, withShop } from "./shop";
 import { EXAMPLES } from "./examples-catalog";
 import { fontStack } from "./composer";
 import { entitlementsFor, listProjectsForOwner } from "./store";
@@ -81,14 +82,17 @@ function composePreview(spec: SiteSpec): ComposePreview {
     showLogin: ready.showLogin ?? chrome.showLogin,
     showCheckout: (ready.showCheckout ?? chrome.showCheckout) || ready.checkoutFeature === "hosted",
     checkoutEnabled: ready.checkoutFeature === "hosted",
-    navKind: isShopSpec(ready) || isGoodsSpec(ready) ? shopNavKind(ready) : "tabs",
+    navKind: shopNavKind(ready),
     navPageIds: navPagesFor(ready, tabs),
-    backgroundSrc: backgroundIdForPage(ready, "home") ? `/api/assets/${backgroundIdForPage(ready, "home")}` : null,
+    backgroundSrc: backgroundIdForPage(ready, "home") || backgroundIdForPage(ready, "shop")
+      ? `/api/assets/${backgroundIdForPage(ready, "home") || backgroundIdForPage(ready, "shop")}`
+      : null,
     backgroundByPage: Object.fromEntries(
       Array.from(
         new Set([
+          "home",
+          ...(isShopSpec(ready) ? (["shop", ...shopPageIds(shopReady)] as const) : (["about", "contact"] as const)),
           ...navPagesFor(ready, tabs),
-          ...(isShopSpec(ready) ? shopPageIds(shopReady) : (["home", "about", "contact"] as const)),
         ]),
       ).map((id) => {
         const assetId = backgroundIdForPage(ready, id);
@@ -118,10 +122,24 @@ function composePreview(spec: SiteSpec): ComposePreview {
               imageId: item.imageId,
             })),
           })),
-          ...(isGoodsSpec(ready)
+          ...(patternLayout(ready.patternId)?.pages.includes("about") &&
+          !shopPageIds(shopReady).includes("about")
             ? [
-                { id: "about" as const, label: "About", sections: ready.extraPages!.about },
-                { id: "contact" as const, label: "Visit", sections: ready.extraPages!.contact },
+                {
+                  id: "about" as const,
+                  label: tabs[navPagesFor(ready, tabs).indexOf("about")] || "About",
+                  sections: ready.extraPages!.about,
+                },
+              ]
+            : []),
+          ...(patternLayout(ready.patternId)?.pages.includes("contact") &&
+          !shopPageIds(shopReady).includes("contact")
+            ? [
+                {
+                  id: "contact" as const,
+                  label: tabs[navPagesFor(ready, tabs).indexOf("contact")] || "Visit",
+                  sections: ready.extraPages!.contact,
+                },
               ]
             : []),
         ]

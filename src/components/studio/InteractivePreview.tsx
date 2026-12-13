@@ -6,6 +6,7 @@ import { MastheadHeader } from "./MastheadHeader";
 import { Wordmark } from "./Wordmark";
 import { uploadStudioImage } from "./ImageDropzone";
 import { pageForTab, type ComposePageId, type SectionEdit } from "@/lib/compose-pages";
+import { composeBackgroundSrc } from "@/lib/page-background";
 import { isPlaceholderPageName, DEFAULT_PAGE_NAME } from "@/lib/config";
 import { PREVIEW_MIN_HEIGHT, PREVIEW_PAD, PREVIEW_WIDTH } from "@/lib/preview-plate";
 import type { ComposePreview, PublicProject } from "@/lib/public-project";
@@ -152,10 +153,7 @@ export function InteractivePreview({
   const [pickedSize, setPickedSize] = useState<Record<string, string>>({});
   const [bgHot, setBgHot] = useState(false);
   const backgroundInputRef = useRef<HTMLInputElement>(null);
-  const mappedBackground = compose.backgroundByPage?.[pageId];
-  const backgroundSrc = mappedBackground === undefined
-    ? (pageId === "home" ? compose.backgroundSrc : null)
-    : mappedBackground;
+  const backgroundSrc = composeBackgroundSrc(compose, pageId);
   const { ink, muted } = useFadedType(compose.theme, backgroundSrc);
   const checkoutLive = compose.checkoutEnabled && !pricingMode;
   const catalog = compose.shop?.flatMap((entry) => entry.items) ?? [];
@@ -672,7 +670,7 @@ export function InteractivePreview({
                   if (onAdd) onAdd(pageId, shopPage.items.at(-1)?.id ?? "");
                   else select({ pageId, mode: "add", kind: "image", afterId: shopPage.items.at(-1)?.id });
                 }}
-                className="mt-3 text-left"
+                className="ip-studio-ui mt-3 text-left"
                 style={{ fontSize: 11, color: muted }}
               >
                 + Add a slot

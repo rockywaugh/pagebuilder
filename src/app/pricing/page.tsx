@@ -11,10 +11,10 @@ export default function PricingPage() {
         <h1 className="serif mt-3 text-5xl">Pay for the files, not the conversation</h1>
         <p className="mt-5 max-w-xl text-lg text-ink-soft">
           Composing the first page is free. HTML is generated on the server only after you unlock it.
-          Login on the page is a member feature. Deploy is a ${PRICES.deployUsd}/month add-on for up to two
-          live pages. Hosted login remains a small extra.
+          There are no ads. PageBuilder earns from memberships, live-site activity, and a shop platform fee —
+          the same shape as Shopify, billed through Stripe.
         </p>
-        <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           <article className="border border-ink/10 p-6">
             <p className="text-xs uppercase tracking-[0.16em] text-muted">Files</p>
             <h2 className="serif mt-2 text-3xl">${PRICES.exportUsd}</h2>
@@ -56,6 +56,26 @@ export default function PricingPage() {
               <li>Live at /your-page and /your-page/login</li>
               <li>Same login layout, themed to your page</li>
               <li>Site must be deployed on PageBuilder</li>
+            </ul>
+          </article>
+          <article className="border border-ink/10 p-6">
+            <p className="text-xs uppercase tracking-[0.16em] text-muted">Activity</p>
+            <h2 className="serif mt-2 text-3xl">{PRICES.includedViewsPerMonth.toLocaleString()}</h2>
+            <p className="mt-1 text-sm text-muted">Views / month with membership</p>
+            <ul className="mt-5 space-y-2 text-sm text-ink-soft">
+              <li>Analytics on PageBuilder and your live URLs</li>
+              <li>${PRICES.overagePerThousandUsd} per extra 1,000 views</li>
+              <li>No ads on your pages or ours</li>
+            </ul>
+          </article>
+          <article className="border border-ink/10 p-6">
+            <p className="text-xs uppercase tracking-[0.16em] text-muted">Shop</p>
+            <h2 className="serif mt-2 text-3xl">{Math.round(PRICES.checkoutFeeRate * 100)}%</h2>
+            <p className="mt-1 text-sm text-muted">Platform fee on hosted checkout</p>
+            <ul className="mt-5 space-y-2 text-sm text-ink-soft">
+              <li>Stripe Checkout for cards and wallets</li>
+              <li>You keep the rest; payouts go to your email</li>
+              <li>Hosted checkout is ${PRICES.hostedCheckoutUsd}/mo on membership</li>
             </ul>
           </article>
         </div>

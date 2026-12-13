@@ -1,4 +1,5 @@
 import { patternOffersCheckout } from "./checkout";
+import { PATTERN_LAYOUTS, patternSkipsAudience } from "./pattern-layout";
 import { isGridPattern, shopHasHeadings } from "./shop";
 import type { GuideStep, SiteSpec } from "./types";
 
@@ -19,12 +20,12 @@ export const STEPS: GuideStep[] = [
 
 export const ALL_STEPS: GuideStep[] = [...STEPS, "complete"];
 
-/** Steps a template does not ask. Add to this map as each pattern gets a tighter path. */
-const OMITTED_STEPS: Partial<Record<string, GuideStep[]>> = {
-  "commerce-clothing": ["audience"],
-  "commerce-boutique": ["audience"],
-  "commerce-goods": ["audience"],
-};
+/** Steps a template does not ask. Grid-led templates skip the audience prompt. */
+const OMITTED_STEPS: Partial<Record<string, GuideStep[]>> = Object.fromEntries(
+  Object.keys(PATTERN_LAYOUTS)
+    .filter((id) => patternSkipsAudience(id))
+    .map((id) => [id, ["audience"] as GuideStep[]]),
+);
 
 export type StepFlags = {
   checkoutOn?: boolean;

@@ -23,8 +23,11 @@ type UserRow = {
   deploy_plan: number;
   deploy_plan_until: string | null;
   stripe_customer_id: string | null;
+  stripe_subs?: string | null;
   first_name?: string | null;
   oauth_provider?: string | null;
+  oauth_google_sub?: string | null;
+  oauth_apple_sub?: string | null;
   payout_email?: string | null;
   payment_method?: string | null;
 };
@@ -74,8 +77,11 @@ function database() {
     "ALTER TABLE users ADD COLUMN hosted_checkout_until TEXT",
     "ALTER TABLE users ADD COLUMN first_name TEXT",
     "ALTER TABLE users ADD COLUMN oauth_provider TEXT",
+    "ALTER TABLE users ADD COLUMN oauth_google_sub TEXT",
+    "ALTER TABLE users ADD COLUMN oauth_apple_sub TEXT",
     "ALTER TABLE users ADD COLUMN payout_email TEXT",
     "ALTER TABLE users ADD COLUMN payment_method TEXT",
+    "ALTER TABLE users ADD COLUMN stripe_subs TEXT",
   ]) {
     try {
       next.exec(statement);
@@ -141,6 +147,17 @@ function importLegacyUsers(next: DatabaseSync) {
   renameSync(LEGACY_USERS, `${LEGACY_USERS}.imported`);
 }
 
+function parseStripeSubs(raw?: string | null): UserRecord["stripeSubs"] {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as UserRecord["stripeSubs"];
+    if (!parsed || typeof parsed !== "object") return undefined;
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
 function parsePaymentMethod(raw?: string | null): SavedPaymentMethod | null {
   if (!raw) return null;
   try {
@@ -167,11 +184,14 @@ function toUser(row: UserRow): UserRecord {
     deployPlan: row.deploy_plan === 1,
     deployPlanUntil: row.deploy_plan_until,
     stripeCustomerId: row.stripe_customer_id ?? undefined,
+    stripeSubs: parseStripeSubs(row.stripe_subs),
     firstName: row.first_name ?? undefined,
     oauthProvider:
       row.oauth_provider === "google" || row.oauth_provider === "apple" || row.oauth_provider === "password"
         ? row.oauth_provider
         : undefined,
+    oauthGoogleSub: row.oauth_google_sub ?? undefined,
+    oauthAppleSub: row.oauth_apple_sub ?? undefined,
     payoutEmail: row.payout_email ?? undefined,
     paymentMethod: parsePaymentMethod(row.payment_method),
   };
@@ -189,15 +209,35 @@ export function getUserById(id: string): UserRecord | null {
   return row ? toUser(row) : null;
 }
 
+export function getUserByStripeCustomer(customerId: string): UserRecord | null {
+  const value = customerId.trim();
+  if (!value) return null;
+  const row = database().prepare("SELECT * FROM users WHERE stripe_customer_id = ?").get(value) as
+    | UserRow
+    | undefined;
+  return row ? toUser(row) : null;
+}
+
+export function getUserByOauth(provider: "google" | "apple", subject: string): UserRecord | null {
+  const value = subject.trim();
+  if (!value) return null;
+  const sql =
+    provider === "google"
+      ? "SELECT * FROM users WHERE oauth_google_sub = ?"
+      : "SELECT * FROM users WHERE oauth_apple_sub = ?";
+  const row = database().prepare(sql).get(value) as UserRow | undefined;
+  return row ? toUser(row) : null;
+}
+
 export function upsertUser(user: UserRecord) {
   database()
     .prepare(`
       INSERT INTO users (
         id, email, password_hash, created_at, membership, membership_until,
         hosted_login, hosted_login_until, hosted_checkout, hosted_checkout_until,
-        deploy_plan, deploy_plan_until, stripe_customer_id, first_name, oauth_provider,
-        payout_email, payment_method
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        deploy_plan, deploy_plan_until, stripe_customer_id, stripe_subs, first_name, oauth_provider,
+        oauth_google_sub, oauth_apple_sub, payout_email, payment_method
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         email = excluded.email,
         password_hash = excluded.password_hash,
@@ -211,8 +251,11 @@ export function upsertUser(user: UserRecord) {
         deploy_plan = excluded.deploy_plan,
         deploy_plan_until = excluded.deploy_plan_until,
         stripe_customer_id = excluded.stripe_customer_id,
+        stripe_subs = excluded.stripe_subs,
         first_name = excluded.first_name,
         oauth_provider = excluded.oauth_provider,
+        oauth_google_sub = excluded.oauth_google_sub,
+        oauth_apple_sub = excluded.oauth_apple_sub,
         payout_email = excluded.payout_email,
         payment_method = excluded.payment_method
     `)
@@ -230,8 +273,11 @@ export function upsertUser(user: UserRecord) {
       user.deployPlan ? 1 : 0,
       user.deployPlanUntil ?? null,
       user.stripeCustomerId ?? null,
+      user.stripeSubs ? JSON.stringify(user.stripeSubs) : null,
       user.firstName ?? null,
       user.oauthProvider ?? null,
+      user.oauthGoogleSub ?? null,
+      user.oauthAppleSub ?? null,
       user.payoutEmail ?? null,
       user.paymentMethod ? JSON.stringify(user.paymentMethod) : null,
     );

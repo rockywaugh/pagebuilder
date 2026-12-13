@@ -2,19 +2,24 @@ import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqua
 import { promisify } from "node:util";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { isProduction } from "./config";
 import type { SessionPayload, UserRecord } from "./types";
+import { sessionSecretIsWeak } from "./security";
 import { findUserById } from "./store";
 
 const scrypt = promisify(scryptCb);
 const COOKIE = "pagebuilder_session";
 
-function secretKey() {
+export function sessionKey() {
+  if (isProduction() && sessionSecretIsWeak()) {
+    throw new Error("SESSION_SECRET must be at least 32 characters in production.");
+  }
   const raw = process.env.SESSION_SECRET || "pagebuilder-dev-secret-change-me-32bytes!!";
   return new TextEncoder().encode(raw);
 }
 
 export function hashVerificationCode(email: string, code: string) {
-  return createHmac("sha256", secretKey()).update(`${email}:${code}`).digest("hex");
+  return createHmac("sha256", sessionKey()).update(`${email}:${code}`).digest("hex");
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -38,7 +43,7 @@ export async function signSession(payload: SessionPayload): Promise<string> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("14d")
-    .sign(secretKey());
+    .sign(sessionKey());
 }
 
 export async function readSession(): Promise<SessionPayload | null> {
@@ -46,7 +51,7 @@ export async function readSession(): Promise<SessionPayload | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secretKey());
+    const { payload } = await jwtVerify(token, sessionKey());
     if (typeof payload.sub !== "string" || typeof payload.guestId !== "string") {
       return null;
     }

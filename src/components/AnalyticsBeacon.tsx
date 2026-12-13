@@ -11,7 +11,15 @@ export function AnalyticsBeacon() {
       navigator.sendBeacon(
         "/api/track",
         new Blob(
-          [JSON.stringify({ site: "pagebuilder", event: "page_view", meta: { path }, t: Date.now() })],
+          [
+            JSON.stringify({
+              site: "pagebuilder",
+              event: "page_view",
+              path,
+              referrer: document.referrer.slice(0, 180),
+              t: Date.now(),
+            }),
+          ],
           { type: "application/json" },
         ),
       );

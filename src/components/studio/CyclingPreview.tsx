@@ -5,6 +5,7 @@ import { BurgerHeader } from "./BurgerHeader";
 import { MastheadHeader } from "./MastheadHeader";
 import { Wordmark } from "./Wordmark";
 import { pageForTab, type ComposePageId } from "@/lib/compose-pages";
+import { composeBackgroundSrc } from "@/lib/page-background";
 import { isPlaceholderPageName, DEFAULT_PAGE_NAME } from "@/lib/config";
 import { PREVIEW_MIN_HEIGHT, PREVIEW_PAD, PREVIEW_WIDTH } from "@/lib/preview-plate";
 import type { ComposePreview } from "@/lib/public-project";
@@ -137,10 +138,7 @@ export function CyclingPreview({ compose }: { compose: ComposePreview }) {
       : pageForTab(tabs[tabIndex] || "Home"));
   const shopPage = compose.shop?.find((entry) => entry.category === pageId);
   const page = compose.pages.find((item) => item.id === pageId) ?? compose.pages[0];
-  const mappedBackground = compose.backgroundByPage?.[pageId];
-  const backgroundSrc = mappedBackground === undefined
-    ? (pageId === "home" ? compose.backgroundSrc : null)
-    : mappedBackground;
+  const backgroundSrc = composeBackgroundSrc(compose, pageId, true);
   const { ink, muted } = useFadedType(compose.theme, backgroundSrc);
 
   return (

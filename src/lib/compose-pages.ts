@@ -1,11 +1,5 @@
-import {
-  BOUTIQUE_CATEGORY_IDS,
-  CLOTHING_CATEGORY_IDS,
-  GOODS_NAV_PAGES,
-  GOODS_NAV_TABS,
-  isGridPattern,
-  isShopPage,
-} from "./shop";
+import { patternLayout } from "./pattern-layout";
+import { isGridPattern, isShopPage } from "./shop";
 import { newId } from "./sanitize";
 import type { ComposePageId, SiteSection, SiteSpec } from "./types";
 
@@ -23,10 +17,17 @@ export type SectionEdit = {
 
 export function pageForTab(tab: string, patternId?: string): ComposePageId {
   const hay = tab.toLowerCase();
-  if (patternId === "commerce-goods") {
-    if (/\babout|mission|people\b/.test(hay)) return "about";
-    if (/\bcontact|visit|hours|book|reserve\b/.test(hay)) return "contact";
-    return "shop";
+  const layout = patternLayout(patternId);
+  if (layout) {
+    const index = layout.tabs.findIndex((item) => item.toLowerCase() === hay);
+    if (index >= 0) return layout.pages[index] ?? layout.pages[0];
+    if (layout.grid) {
+      if (/\babout|mission|people\b/.test(hay)) return layout.pages.find((id) => id === "about") ?? "about";
+      if (/\bcontact|visit|hours|book|reserve\b/.test(hay)) {
+        return layout.pages.find((id) => id === "contact") ?? "contact";
+      }
+      return layout.pages[0];
+    }
   }
   if (patternId && isGridPattern(patternId) && isShopPage(hay)) return hay;
   if (/\babout|mission|people\b/.test(hay)) return "about";
@@ -34,35 +35,31 @@ export function pageForTab(tab: string, patternId?: string): ComposePageId {
   return "home";
 }
 
-function goodsNavPages(pages: ComposePageId[] | undefined, tabs: string[]): ComposePageId[] {
-  if (pages?.length === tabs.length) {
-    return pages.map((id, index) => {
-      const tab = tabs[index] || "";
-      if (/\babout|mission|people\b/.test(tab) || id === "about") return "about";
-      if (/\bcontact|visit|hours|book|reserve\b/.test(tab) || id === "contact") return "contact";
-      return "shop";
-    });
-  }
-  return GOODS_NAV_PAGES.slice();
-}
-
 export function defaultNavPages(tabs: string[], patternId?: string): ComposePageId[] {
-  if (patternId === "commerce-clothing") return CLOTHING_CATEGORY_IDS.slice();
-  if (patternId === "commerce-boutique") return BOUTIQUE_CATEGORY_IDS.slice();
-  if (patternId === "commerce-goods") return goodsNavPages(undefined, tabs);
+  const layout = patternLayout(patternId);
+  if (layout) return layout.pages.slice();
   return tabs.map((tab) => pageForTab(tab, patternId));
 }
 
 export function navPagesFor(spec: Pick<SiteSpec, "navTabs" | "navPages" | "patternId">, tabs = spec.navTabs ?? []): ComposePageId[] {
-  if (spec.patternId === "commerce-goods") return goodsNavPages(spec.navPages, tabs);
+  const layout = patternLayout(spec.patternId);
+  if (layout) {
+    if (spec.navPages?.length === tabs.length) {
+      return spec.navPages.map((id, index) => {
+        const planned = layout.pages[index] ?? id;
+        if (layout.grid && id === "home") return planned;
+        return id;
+      });
+    }
+    return layout.pages.slice();
+  }
   if (spec.navPages?.length === tabs.length) return spec.navPages;
   return defaultNavPages(tabs, spec.patternId);
 }
 
 export function editorTabs(tabs: string[], patternId?: string): string[] {
-  if (patternId === "commerce-clothing") return tabs.length ? tabs : ["New", "Women", "Men"];
-  if (patternId === "commerce-boutique") return tabs.length ? tabs : ["Shop", "Look", "Visit"];
-  if (patternId === "commerce-goods") return tabs.length ? tabs : GOODS_NAV_TABS.slice();
+  const layout = patternLayout(patternId);
+  if (layout) return tabs.length ? tabs : layout.tabs.slice();
   const next = [...tabs];
   if (!next.some((tab) => /about/i.test(tab))) next.push("About");
   if (!next.some((tab) => /\bcontact|visit\b/i.test(tab))) next.push("Contact");
@@ -70,9 +67,7 @@ export function editorTabs(tabs: string[], patternId?: string): string[] {
 }
 
 export function defaultComposePage(patternId?: string): ComposePageId {
-  if (patternId === "commerce-clothing") return "new";
-  if (patternId === "commerce-boutique" || patternId === "commerce-goods") return "shop";
-  return "home";
+  return patternLayout(patternId)?.pages[0] ?? "home";
 }
 
 export const DEFAULT_NEW_SECTION = {

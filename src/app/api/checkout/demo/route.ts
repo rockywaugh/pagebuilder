@@ -1,5 +1,5 @@
 import { currentUser } from "@/lib/auth";
-import { isDemoPayments } from "@/lib/config";
+import { demoPaymentsAllowed, isDemoPayments } from "@/lib/config";
 import { keepPagesForMember } from "@/lib/guest";
 import { requireProject } from "@/lib/project";
 import { jsonError, sameOrigin } from "@/lib/security";
@@ -7,7 +7,14 @@ import { saveProject, saveUser } from "@/lib/store";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return jsonError("Blocked cross-origin request.", 403);
-  if (!isDemoPayments()) return jsonError("Demo checkout is disabled when Stripe is configured.", 403);
+  if (!demoPaymentsAllowed()) {
+    return jsonError(
+      isDemoPayments()
+        ? "Demo checkout is disabled in production. Configure Stripe."
+        : "Demo checkout is disabled when Stripe is configured.",
+      403,
+    );
+  }
 
   const user = await currentUser();
   if (!user) return jsonError("Create an account first.", 401, { needsAuth: true });

@@ -6,7 +6,12 @@ import { toPublic } from "@/lib/public-project";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { newId } from "@/lib/sanitize";
 import { jsonError, sameOrigin } from "@/lib/security";
-import { assignPageBackground, clearPageBackground, pageUsesBackground } from "@/lib/page-background";
+import {
+  assignPageBackground,
+  clearPageBackground,
+  detachBackgroundAsset,
+  pageUsesBackground,
+} from "@/lib/page-background";
 import { isShopPage, setShopItems, shopItems, withShop } from "@/lib/shop";
 import { entitlementsFor, deleteUpload, listProjectsForOwner, saveProject, saveUpload } from "@/lib/store";
 
@@ -117,9 +122,19 @@ export async function DELETE(request: Request) {
     body.restoreAssetId && project.assets.some((asset) => asset.id === body.restoreAssetId)
       ? body.restoreAssetId
       : undefined;
-  const pageId = body.pageId || (project.spec.backgroundAssetId === assetId ? "home" : undefined);
+  const wasBackground =
+    project.assets.find((asset) => asset.id === assetId)?.role === "background" ||
+    pageUsesBackground(project.spec, assetId);
+  const pageId =
+    body.pageId ||
+    (project.spec.backgroundAssetId === assetId
+      ? "home"
+      : Object.entries(project.spec.pageBackgrounds ?? {}).find(([, id]) => id === assetId)?.[0]);
   if (pageId) {
     project.spec = clearPageBackground(project.spec, pageId, restore);
+  }
+  if (wasBackground && !restore) {
+    project.spec = detachBackgroundAsset(project.spec, assetId);
   }
   const stillUsed =
     pageUsesBackground(project.spec, assetId) ||

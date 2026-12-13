@@ -194,8 +194,16 @@ export type UserRecord = {
   deployPlan?: boolean;
   deployPlanUntil?: string | null;
   stripeCustomerId?: string;
+  stripeSubs?: {
+    membership?: string;
+    deploy?: string;
+    hostedLogin?: string;
+    hostedCheckout?: string;
+  };
   firstName?: string;
   oauthProvider?: "google" | "apple" | "password";
+  oauthGoogleSub?: string;
+  oauthAppleSub?: string;
   payoutEmail?: string;
   paymentMethod?: SavedPaymentMethod | null;
 };

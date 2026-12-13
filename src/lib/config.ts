@@ -12,6 +12,8 @@ export const PRICES = {
   hostedCheckoutUsd: 5,
   deployUsd: 10,
   checkoutFeeRate: 0.1,
+  includedViewsPerMonth: 10_000,
+  overagePerThousandUsd: 2,
 } as const;
 
 /** Path segments that must never become a published site URL. */
@@ -89,6 +91,14 @@ export const IMAGE_RULES = {
 
 export function isDemoPayments() {
   return !process.env.STRIPE_SECRET_KEY;
+}
+
+export function isProduction() {
+  return process.env.NODE_ENV === "production";
+}
+
+export function demoPaymentsAllowed() {
+  return isDemoPayments() && !isProduction();
 }
 
 export function publicAppUrl() {

@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, rm, writeFile, unlink } from "node:fs/promise
 import path from "node:path";
 import { LIMITS } from "./config";
 import type { Entitlements, Project, UserRecord } from "./types";
-import { getUserByEmail, getUserById, upsertUser } from "./users-db";
+import { getUserByEmail, getUserById, getUserByOauth, getUserByStripeCustomer, upsertUser } from "./users-db";
 
 const ROOT = path.join(process.cwd(), "data");
 const PROJECTS = path.join(ROOT, "projects");
@@ -30,6 +30,17 @@ export async function findUserByEmail(email: string): Promise<UserRecord | null>
 
 export async function findUserById(id: string): Promise<UserRecord | null> {
   return getUserById(id);
+}
+
+export async function findUserByOauth(
+  provider: "google" | "apple",
+  subject: string,
+): Promise<UserRecord | null> {
+  return getUserByOauth(provider, subject);
+}
+
+export async function findUserByStripeCustomer(customerId: string): Promise<UserRecord | null> {
+  return getUserByStripeCustomer(customerId);
 }
 
 export async function saveUser(user: UserRecord): Promise<void> {
@@ -163,7 +174,7 @@ export function entitlementsFor(
     membership,
     hostedLogin,
     hostedCheckout,
-    hasPaymentMethod: !!user?.paymentMethod,
+    hasPaymentMethod: !!user?.paymentMethod || !!user?.stripeCustomerId,
     deployPlan,
     deploySlots: membership
       ? deployPlan

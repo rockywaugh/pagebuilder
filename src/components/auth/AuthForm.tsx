@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { oauthErrorMessage } from "@/lib/oauth-errors";
 import { signupIssues } from "@/lib/password";
 import { PasswordField } from "./PasswordField";
 
@@ -30,6 +32,7 @@ export function AuthForm({
   const [message, setMessage] = useState(notice);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(true);
+  const pathname = usePathname();
 
   useEffect(() => {
     if (initialEmail) setEmail(initialEmail);
@@ -38,6 +41,12 @@ export function AuthForm({
   useEffect(() => {
     if (notice) setMessage(notice);
   }, [notice]);
+
+  useEffect(() => {
+    const oauth = new URLSearchParams(window.location.search).get("oauth");
+    const oauthNotice = oauthErrorMessage(oauth);
+    if (oauthNotice) setErrors([oauthNotice]);
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -133,8 +142,8 @@ export function AuthForm({
       {message ? <p className="text-sm text-ink-soft">{message}</p> : null}
       {lockMode && mode === "register" && step === "form" ? (
         <p className="text-sm leading-6 text-ink-soft">
-          Choose a password, confirm it, then enter the code we send to your email. After that you sign in with the
-          new account.
+          To use email, choose a password, confirm it, then enter the code we send. After that you sign in with the new
+          account.
         </p>
       ) : null}
       {!lockMode && step === "form" ? (
@@ -160,6 +169,16 @@ export function AuthForm({
             Sign in
           </button>
         </div>
+      ) : null}
+
+      {step === "form" ? <OAuthButtons pathname={pathname} disabled={busy} /> : null}
+
+      {errors.length ? (
+        <ul className="space-y-1 text-sm text-clay">
+          {errors.map((error, index) => (
+            <li key={`${error}-${index}`}>{error}</li>
+          ))}
+        </ul>
       ) : null}
 
       {step === "verify" ? (
@@ -238,17 +257,8 @@ export function AuthForm({
           >
             {busy ? "Working…" : mode === "register" ? "Create account" : "Sign in"}
           </button>
-          {step === "form" ? <OAuthFields onDone={onDone} disabled={busy} /> : null}
         </>
       )}
-
-      {errors.length ? (
-        <ul className="space-y-1 text-sm text-clay">
-          {errors.map((error, index) => (
-            <li key={`${error}-${index}`}>{error}</li>
-          ))}
-        </ul>
-      ) : null}
 
       {lockMode && mode === "login" ? (
         <p className="text-sm text-muted">
@@ -270,86 +280,75 @@ export function AuthForm({
   );
 }
 
-function OAuthFields({
-  onDone,
+function OAuthButtons({
+  pathname,
   disabled,
 }: {
-  onDone?: () => void;
+  pathname: string | null;
   disabled?: boolean;
 }) {
-  const [provider, setProvider] = useState<"google" | "apple" | null>(null);
-  const [email, setEmail] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!provider || busy) return;
-    setBusy(true);
-    setError("");
-    const response = await fetch("/api/auth/oauth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider, email, firstName }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { error?: string };
-    setBusy(false);
-    if (!response.ok) {
-      setError(data.error || "Could not continue with that account.");
-      return;
-    }
-    onDone?.();
-  }
+  const from = pathname || "/login";
+  const next = from === "/login" || from === "/signup" ? "/account" : from;
+  const query = `next=${encodeURIComponent(next)}&from=${encodeURIComponent(from)}`;
 
   return (
-    <div className="space-y-3 border-t border-ink/10 pt-4">
-      <p className="text-xs uppercase tracking-[0.16em] text-muted">Or continue with</p>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={disabled || busy}
-          onClick={() => setProvider("google")}
-          className={`px-3 py-2 text-xs ${provider === "google" ? "bg-ink text-[var(--paper)]" : "border border-ink/15"}`}
-        >
-          Google
-        </button>
-        <button
-          type="button"
-          disabled={disabled || busy}
-          onClick={() => setProvider("apple")}
-          className={`px-3 py-2 text-xs ${provider === "apple" ? "bg-ink text-[var(--paper)]" : "border border-ink/15"}`}
-        >
-          Apple
-        </button>
+    <div className="space-y-2">
+      <a
+        href={`/api/auth/oauth/google?${query}`}
+        aria-disabled={disabled}
+        className={`flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-medium text-black ${
+          disabled ? "pointer-events-none opacity-50" : ""
+        }`}
+      >
+        <GoogleMark />
+        Continue with Google
+      </a>
+      <a
+        href={`/api/auth/oauth/apple?${query}`}
+        aria-disabled={disabled}
+        className={`flex items-center justify-center gap-2 rounded-full bg-black px-4 py-2.5 text-sm font-medium text-white ring-1 ring-white/15 ${
+          disabled ? "pointer-events-none opacity-50" : ""
+        }`}
+      >
+        <AppleMark />
+        Continue with Apple
+      </a>
+      <div className="flex items-center gap-3 py-2">
+        <span className="h-px flex-1 bg-ink/15" />
+        <span className="text-xs uppercase tracking-[0.16em] text-muted">or email</span>
+        <span className="h-px flex-1 bg-ink/15" />
       </div>
-      {provider ? (
-        <div className="space-y-2">
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="Account email"
-            className="w-full border border-ink/15 bg-paper px-3 py-2 text-sm"
-          />
-          <input
-            value={firstName}
-            onChange={(event) => setFirstName(event.target.value)}
-            placeholder="First name"
-            className="w-full border border-ink/15 bg-paper px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            disabled={busy || disabled}
-            onClick={(event) => void submit(event as unknown as React.FormEvent)}
-            className="bg-ink px-4 py-2 text-sm text-[var(--paper)] disabled:opacity-50"
-          >
-            {busy ? "Working…" : `Continue with ${provider === "google" ? "Google" : "Apple"}`}
-          </button>
-        </div>
-      ) : null}
-      {error ? <p className="text-xs text-clay">{error}</p> : null}
     </div>
+  );
+}
+
+function GoogleMark() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3.1l5.7-5.7C34.2 6.1 29.4 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.5-.4-3.5z"
+      />
+      <path
+        fill="#FF3D00"
+        d="M6.3 14.7l6.6 4.8C14.7 16 19 12 24 12c3.1 0 5.8 1.2 8 3.1l5.7-5.7C34.2 6.1 29.4 4 24 4 16.3 4 9.6 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 10-2 13.6-5.2l-6.3-5.3C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3c-1.1 3.1-3.5 5.6-6.6 7.1l6.3 5.3C37.3 38.3 44 33 44 24c0-1.3-.1-2.5-.4-3.5z"
+      />
+    </svg>
+  );
+}
+
+function AppleMark() {
+  return (
+    <svg width="14" height="16" viewBox="0 0 14 17" fill="currentColor" aria-hidden="true">
+      <path d="M11.4 8.9c0-1.7 1.4-2.5 1.5-2.6-0.8-1.2-2.1-1.3-2.5-1.4-1.1-.1-2 .6-2.6.6-.6 0-1.4-.6-2.3-.6-1.2 0-2.3.7-2.9 1.7-1.3 2.2-.3 5.4 0.9 7.2.6.9 1.3 1.8 2.2 1.8.9 0 1.2-.6 2.3-.6s1.4.6 2.3.6c1 0 1.6-.9 2.2-1.8.7-1 1-2 1-2.1-.1 0-1.9-.7-1.9-2.8zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.6.5-2.1 1.1-.5.5-.9 1.4-.8 2.2.8.1 1.6-.4 2.2-1.1z" />
+    </svg>
   );
 }

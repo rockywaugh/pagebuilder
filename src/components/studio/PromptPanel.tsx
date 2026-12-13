@@ -9,6 +9,7 @@ import { YourPagesButton } from "./YourPagesButton";
 import { suggestionsForEdit, type SectionEdit } from "@/lib/compose-pages";
 import { LIMITS } from "@/lib/config";
 import { nextStep, previousStep, STEP_COPY } from "@/lib/guide";
+import { patternMenuNames } from "@/lib/pattern-layout";
 import { isShopPage, NAV_TAB_MAX } from "@/lib/shop";
 import type { ExampleItem, GuideStep } from "@/lib/types";
 import type { PublicProject } from "@/lib/public-project";
@@ -93,7 +94,12 @@ export function PromptPanel({
     draft.trim() === baseline.trim() &&
     baseline.trim() !== "";
   const unchangedHeader = headerStep && project.headerStyle === headerBaseline;
-  const currentBackgroundId = project.pageBackgroundIds?.[composePage] ?? (composePage === "home" ? project.backgroundAssetId : null) ?? "";
+  const openingBackgroundId =
+    project.pageBackgroundIds?.home ?? project.pageBackgroundIds?.shop ?? project.backgroundAssetId ?? "";
+  const currentBackgroundId =
+    project.pageBackgroundIds?.[composePage] ??
+    (composePage === "home" || composePage === "shop" ? openingBackgroundId : "") ??
+    "";
   const imageryPhotoDirty = imageStep && currentBackgroundId !== (imageryBaselines[composePage] ?? "");
   const imageryExampleDirty = imageStep && (project.selectedExampleId ?? "") !== imageryExampleBaseline;
   const imageryDirty = imageryPhotoDirty || imageryExampleDirty;
@@ -130,11 +136,7 @@ export function PromptPanel({
           )?.title
         : undefined;
   const defaultMenuNames =
-    patternId === "commerce-boutique"
-      ? "Shop, Look, and Visit"
-      : patternId === "commerce-goods"
-        ? "Shop, About, and Visit"
-        : "New, Women, and Men";
+    patternMenuNames(patternId);
   const submitLabel = slotStep
     ? resettingNav
       ? "Reset"
@@ -200,6 +202,11 @@ export function PromptPanel({
         setImageryBaselines({
           ...(project.pageBackgroundIds ?? {}),
           home: project.pageBackgroundIds?.home ?? project.backgroundAssetId ?? "",
+          shop:
+            project.pageBackgroundIds?.shop ??
+            project.pageBackgroundIds?.home ??
+            project.backgroundAssetId ??
+            "",
         });
         setImageryExampleBaseline(project.selectedExampleId ?? "");
       }

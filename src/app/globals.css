@@ -222,7 +222,7 @@ body {
   }
 }
 
-.ip-preview button,
+.ip-preview button:not(.ip-chrome-btn):not(.ip-studio-ui),
 .ip-preview h1,
 .ip-preview h2,
 .ip-preview p {
@@ -379,6 +379,11 @@ body {
   flex-wrap: wrap;
   gap: 4px;
   max-width: 100%;
+}
+
+.ip-preview button.ip-chrome-btn,
+.ip-preview .ip-studio-ui {
+  font-family: var(--font-inter), Helvetica Neue, Helvetica, sans-serif !important;
 }
 
 .ip-preview button.ip-chrome-btn {

@@ -185,7 +185,8 @@ function pageBackdrop(href: string | null, height: number, bg: string) {
 
 export async function renderProjectSvg(project: Project): Promise<string> {
   const raw = project.spec;
-  const backgroundId = backgroundIdForPage(raw, "home");
+  const backgroundId =
+    backgroundIdForPage(raw, "home") || backgroundIdForPage(raw, "shop") || raw.backgroundAssetId;
   const backgroundBytes = backgroundId ? await readUpload(project.id, backgroundId) : null;
   const type = fadedTypeColors(
     raw.theme,
@@ -193,10 +194,7 @@ export async function renderProjectSvg(project: Project): Promise<string> {
   );
   const spec = { ...raw, theme: { ...raw.theme, ink: type.ink, muted: type.muted } };
   const font = fontStack(spec);
-  const photo = await embedAsset(
-    project,
-    backgroundId || spec.backgroundAssetId || spec.sections.find((section) => section.imageId)?.imageId,
-  );
+  const photo = await embedAsset(project, backgroundId);
   const imageHref = photo && photo.startsWith("data:image") ? photo : null;
 
   const parts: string[] = [];

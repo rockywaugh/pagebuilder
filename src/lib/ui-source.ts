@@ -1,5 +1,6 @@
 import { defaultNavPages } from "./compose-pages";
 import { isPlaceholderPageName, LIMITS } from "./config";
+import { patternLayout, patternNavKind } from "./pattern-layout";
 import { emptyShop } from "./shop";
 import { TEMPLATE_MOOD_ID, type FontMood, type HeaderStyle, type SectionType, type SiteSpec, type SiteTheme } from "./types";
 
@@ -47,7 +48,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "SaaS product",
     family: "product",
     market: "B2B software marketing pages",
-    look: "Near-white ground, black type, one accent, quiet bar, feature grid.",
+    look: "Linear-style bar: name left, Product / Pricing / Docs, Log in. Story sections on home.",
     keywords: ["saas", "software", "app", "product", "startup", "platform", "tool", "b2b"],
     headerStyle: "minimal",
     font: "sans",
@@ -65,7 +66,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Fintech",
     family: "product",
     market: "Payments and financial product pages",
-    look: "Cool navy type, one electric accent, split banner, dense but clean.",
+    look: "Stripe-style bar: name left, Product / Pricing / About. Navy type, one electric accent.",
     keywords: ["fintech", "payments", "banking", "checkout", "wallet", "finance", "ledger"],
     headerStyle: "split",
     font: "sans",
@@ -83,7 +84,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Developer tool",
     family: "product",
     market: "Developer-tool and infrastructure pages",
-    look: "Dark ground, bone type, small wordmark, documentation-like sections.",
+    look: "Vercel-style bar: name left, Product / Docs / Changelog. Dark ground, docs-like sections.",
     keywords: ["developer", "docs", "api", "sdk", "infrastructure", "cloud", "devops", "code"],
     headerStyle: "minimal",
     font: "sans",
@@ -101,7 +102,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Magazine",
     family: "editorial",
     market: "Editorial and magazine front pages",
-    look: "Ivory paper, serif headline, thin rule, caption under the fold.",
+    look: "New Yorker-style masthead: name centered, Features / Archive / Subscribe below.",
     keywords: ["magazine", "editorial", "journal", "news", "essay", "publisher", "press"],
     headerStyle: "editorial",
     font: "serif",
@@ -119,7 +120,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Museum",
     family: "editorial",
     market: "Museums, galleries, and cultural institutions",
-    look: "Charcoal field, bone type, muted gold, editorial stack.",
+    look: "MoMA-style masthead and exhibition photo grid on the opening page.",
     keywords: ["museum", "gallery", "exhibition", "art", "collection", "institution", "culture"],
     headerStyle: "editorial",
     font: "serif",
@@ -137,7 +138,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Hotel",
     family: "hospitality",
     market: "Luxury and city hotel pages",
-    look: "Near-black field, bone type, mint accent, centered masthead. Modern luxury.",
+    look: "Ace Hotel-style masthead: name centered, Stay / Suites / About. Burger on a phone.",
     keywords: [
       "hotel",
       "stay",
@@ -167,7 +168,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Inn",
     family: "hospitality",
     market: "Boutique inns and countryside stays",
-    look: "Sun-bleached sand, warm serif, editorial opening.",
+    look: "Blackberry Farm-style masthead: name centered, Stay / Rooms / About.",
     keywords: ["inn", "bed and breakfast", "guesthouse", "countryside", "retreat", "lodge"],
     headerStyle: "editorial",
     font: "serif",
@@ -185,7 +186,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Restaurant",
     family: "food",
     market: "Fine dining and neighborhood restaurants",
-    look: "Near-black field, bone type, mint accent, centered masthead. Modern luxury dining.",
+    look: "Noma-style masthead: name centered, Menu / Reserve / Hours. Story sections on home.",
     keywords: ["restaurant", "dining", "chef", "bistro", "supper", "table", "menu"],
     headerStyle: "centered",
     font: "sans",
@@ -204,7 +205,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Cafe",
     family: "food",
     market: "Cafes, bakeries, and coffee rooms",
-    look: "Linen paper, clay accent, editorial stack.",
+    look: "Blue Bottle-style bar: name left, Menu / Hours / About. Linen paper, clay accent.",
     keywords: ["cafe", "coffee", "bakery", "bread", "pastry", "espresso", "neighborhood"],
     headerStyle: "editorial",
     font: "serif",
@@ -222,7 +223,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Winery",
     family: "food",
     market: "Wineries and tasting rooms",
-    look: "Deep burgundy accent on bone paper, serif, centered.",
+    look: "Ridge Vineyards-style masthead and a wine photo grid on the opening page.",
     keywords: ["winery", "wine", "vineyard", "tasting", "cellar", "vintage"],
     headerStyle: "centered",
     font: "serif",
@@ -240,7 +241,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Architecture",
     family: "studio",
     market: "Architecture and interior studios",
-    look: "White field, black type, split banner, sans.",
+    look: "Studio Gang-style bar: name left, Work / About / Contact. Project photo grid first.",
     keywords: ["architecture", "architect", "interior", "building", "practice", "design studio"],
     headerStyle: "split",
     font: "sans",
@@ -258,7 +259,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Craft studio",
     family: "studio",
     market: "Makers, pottery, and craft workshops",
-    look: "Fired earth, serif, editorial opening.",
+    look: "Heath Ceramics-style bar: Work / About / Visit. Opening page is a work photo grid.",
     keywords: ["pottery", "ceramic", "craft", "workshop", "maker", "handmade", "studio"],
     headerStyle: "editorial",
     font: "serif",
@@ -276,7 +277,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Photography",
     family: "studio",
     market: "Photographer and portfolio pages",
-    look: "Dark ground, small type, quiet bar, gallery-first.",
+    look: "Magnum-style bar: Work / About / Contact. Opening page is a picture grid.",
     keywords: ["photographer", "portfolio", "photography", "film", "portrait", "lookbook"],
     headerStyle: "minimal",
     font: "sans",
@@ -294,7 +295,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Law firm",
     family: "professional",
     market: "Law firms and chambers",
-    look: "Navy and bone, centered masthead, serif, restrained.",
+    look: "Cravath-style masthead: name centered, Practice / People / Contact.",
     keywords: ["law", "lawyer", "attorney", "firm", "chambers", "counsel", "legal"],
     headerStyle: "centered",
     font: "serif",
@@ -312,7 +313,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Consultancy",
     family: "professional",
     market: "Consultancies and advisory practices",
-    look: "Harbor slate, sans, split banner.",
+    look: "McKinsey-style bar: name left, Practice / People / Contact. Harbor slate, sans.",
     keywords: ["consulting", "consultancy", "advisory", "strategy", "practice", "clients"],
     headerStyle: "split",
     font: "sans",
@@ -330,7 +331,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Clinic",
     family: "professional",
     market: "Clinics and private practices",
-    look: "Pale ground, teal accent, quiet bar, high clarity.",
+    look: "One Medical-style bar: name left, Care / Services / Hours. Pale ground, teal accent.",
     keywords: ["clinic", "doctor", "dental", "practice", "health", "patient", "medical"],
     headerStyle: "minimal",
     font: "sans",
@@ -403,7 +404,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Spa",
     family: "wellness",
     market: "Spas and wellness houses",
-    look: "Near-black field, bone type, mint accent, editorial stack. Modern luxury.",
+    look: "AIRE-style masthead: name centered, Treatments / About / Book. Story sections on home.",
     keywords: ["spa", "wellness", "massage", "bath", "sauna", "treatment"],
     headerStyle: "editorial",
     font: "sans",
@@ -422,7 +423,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Studio fitness",
     family: "wellness",
     market: "Boutique fitness and movement studios",
-    look: "High contrast, sans, split banner.",
+    look: "Barry's-style bar: Classes / Membership / About. Opening page is a class photo grid.",
     keywords: ["fitness", "gym", "yoga", "pilates", "training", "movement", "class"],
     headerStyle: "split",
     font: "sans",
@@ -440,7 +441,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Nonprofit",
     family: "civic",
     market: "Nonprofits and public-interest pages",
-    look: "Open, accessible sans, clear hierarchy, one strong accent.",
+    look: "charity:water-style bar: name left, Mission / Programs / Give.",
     keywords: ["nonprofit", "charity", "foundation", "mission", "donate", "community"],
     headerStyle: "minimal",
     font: "sans",
@@ -458,7 +459,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "University",
     family: "civic",
     market: "Schools and university landing pages",
-    look: "Crest-like navy and gold, serif, centered.",
+    look: "Harvard-style masthead: name centered, Academics / Campus / Apply.",
     keywords: ["university", "college", "school", "campus", "academy", "education"],
     headerStyle: "centered",
     font: "serif",
@@ -476,7 +477,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Conference",
     family: "event",
     market: "Conferences and professional gatherings",
-    look: "Bold accent, sans, split, date-forward.",
+    look: "Config-style bar: name left, Speakers / Schedule / Tickets.",
     keywords: ["conference", "summit", "meetup", "talks", "agenda", "tickets"],
     headerStyle: "split",
     font: "sans",
@@ -494,7 +495,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Wedding",
     family: "event",
     market: "Weddings and celebration pages",
-    look: "Near-black field, bone type, mint accent, centered masthead. Modern luxury.",
+    look: "Zola-style masthead: name centered, Schedule / Travel / RSVP. Burger on a phone.",
     keywords: ["wedding", "celebration", "invitation", "ceremony", "reception"],
     headerStyle: "centered",
     font: "sans",
@@ -513,7 +514,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Property",
     family: "commerce",
     market: "Real estate and property pages",
-    look: "Photography-led split, sans, cool slate.",
+    look: "Sotheby's-style bar: Listings / About / Contact. Opening page is a listing photo grid.",
     keywords: ["real estate", "property", "listing", "home", "apartment", "realtor", "broker"],
     headerStyle: "split",
     font: "sans",
@@ -531,7 +532,7 @@ export const MARKET_PATTERNS: MarketPattern[] = [
     name: "Advisory",
     family: "professional",
     market: "Wealth and private advisory pages",
-    look: "Deep navy, muted gold, editorial stack.",
+    look: "J.P. Morgan Private Bank-style masthead: name centered, Practice / People / Contact.",
     keywords: ["wealth", "private bank", "family office", "investment", "advisory", "capital"],
     headerStyle: "editorial",
     font: "serif",
@@ -688,8 +689,9 @@ export function patternChrome(pattern: MarketPattern): {
   showLogin: boolean;
   showCheckout: boolean;
 } {
+  const layout = patternLayout(pattern.id);
   return {
-    tabs: TABS_BY_ID[pattern.id] ?? FAMILY_TABS[pattern.family],
+    tabs: layout?.tabs ?? TABS_BY_ID[pattern.id] ?? FAMILY_TABS[pattern.family],
     showLogin: pattern.id !== "event-wedding",
     showCheckout: CHECKOUT_IDS.has(pattern.id),
   };
@@ -725,16 +727,9 @@ export function applyPattern(spec: SiteSpec, pattern: MarketPattern): SiteSpec {
     fontId: pattern.fontId ?? spec.fontId,
     navTabs: chrome.tabs,
     navPages: defaultNavPages(chrome.tabs, pattern.id),
-    navKind:
-      pattern.id === "commerce-clothing"
-        ? "burger"
-        : pattern.id === "commerce-boutique"
-          ? "inline"
-          : pattern.id === "commerce-goods"
-            ? "masthead"
-            : "tabs",
+    navKind: patternNavKind(pattern.id),
     shop:
-      pattern.id === "commerce-clothing" || pattern.id === "commerce-boutique" || pattern.id === "commerce-goods"
+      patternLayout(pattern.id)?.grid
         ? spec.patternId === pattern.id && spec.shop
           ? spec.shop
           : emptyShop({ patternId: pattern.id }, LIMITS.shopStarterSlots)
@@ -755,15 +750,15 @@ export function applyPattern(spec: SiteSpec, pattern: MarketPattern): SiteSpec {
       ...spec.hero,
       headline: pattern.headline(named),
       cta: pattern.cta,
-      subhead: pattern.id === "commerce-goods" ? "" : spec.hero.subhead,
+      subhead: patternLayout(pattern.id)?.skipAudience ? "" : spec.hero.subhead,
     },
-    audience: pattern.id === "commerce-goods" ? "" : spec.audience,
+    audience: patternLayout(pattern.id)?.skipAudience ? "" : spec.audience,
     sections: pattern.sections.map((section, index) => ({
       id: spec.sections[index]?.id || `sec_${pattern.id}_${index}`,
       type: section.type,
       title: section.title,
       body: section.body,
-      imageId: spec.sections[index]?.imageId || spec.backgroundAssetId,
+      imageId: spec.sections[index]?.imageId,
     })),
     extraPages: spec.extraPages,
   };

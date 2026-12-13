@@ -1,4 +1,5 @@
 import { LIMITS } from "./config";
+import { patternGridPageIds, patternIsGrid, patternLayout, patternNavKind } from "./pattern-layout";
 import { newId } from "./sanitize";
 import type { ComposePageId, NavKind, ShopCatalog, ShopCategoryId, ShopItem, SiteSpec } from "./types";
 
@@ -42,21 +43,22 @@ export function isGoodsSpec(spec: Pick<SiteSpec, "patternId">) {
 }
 
 export function isShopSpec(spec: Pick<SiteSpec, "patternId" | "navKind" | "shop">): boolean {
-  return isClothingSpec(spec) || isBoutiqueSpec(spec) || isGoodsSpec(spec);
+  return patternIsGrid(spec.patternId);
 }
 
 export function isGridPattern(patternId?: string | null) {
-  return patternId === "commerce-clothing" || patternId === "commerce-boutique" || patternId === "commerce-goods";
+  return patternIsGrid(patternId);
 }
 
 export function shopNavKind(spec: Pick<SiteSpec, "patternId">): NavKind {
-  if (isClothingSpec(spec)) return "burger";
-  if (isBoutiqueSpec(spec)) return "inline";
-  if (isGoodsSpec(spec)) return "masthead";
-  return "tabs";
+  return patternNavKind(spec.patternId);
 }
 
 export function shopCategoryIds(spec: Pick<SiteSpec, "patternId">): ShopCategoryId[] {
+  const ids = patternGridPageIds(spec.patternId).filter(
+    (id): id is ShopCategoryId => SHOP_CATEGORY_IDS.includes(id as ShopCategoryId),
+  );
+  if (ids.length) return ids;
   if (isBoutiqueSpec(spec)) return BOUTIQUE_CATEGORY_IDS;
   if (isGoodsSpec(spec)) return GOODS_CATEGORY_IDS;
   return CLOTHING_CATEGORY_IDS;
@@ -98,13 +100,16 @@ export function defaultShopTabs(spec: Pick<SiteSpec, "patternId" | "navTabs" | "
 
 export function withShop(spec: SiteSpec): SiteSpec {
   if (!isShopSpec(spec)) return spec;
-  const ids = shopPageIds(spec);
+  const layout = patternLayout(spec.patternId);
+  const ids = shopCategoryIds(spec);
   const current = spec.shop?.categories ?? {};
+  const tabs = spec.navTabs?.length ? spec.navTabs : layout?.tabs ?? defaultShopTabs(spec);
+  const pages = spec.navPages?.length === tabs.length ? spec.navPages : layout?.pages.slice() ?? shopPageIds(spec);
   return {
     ...spec,
     navKind: shopNavKind(spec),
-    navTabs: defaultShopTabs(spec),
-    navPages: ids,
+    navTabs: tabs,
+    navPages: pages,
     shop: {
       categories: Object.fromEntries(
         ids.map((id) => [id, current[id]?.length ? current[id] : emptyShopSlots(LIMITS.shopStarterSlots)]),
@@ -148,10 +153,11 @@ export function shopHasHeadings(spec: SiteSpec): boolean {
 }
 
 export function resetShopNav(spec: SiteSpec): SiteSpec {
+  const layout = patternLayout(spec.patternId);
   const ids = shopCategoryIds(spec);
   const current = spec.shop?.categories ?? {};
-  const tabs = isGoodsSpec(spec) ? GOODS_NAV_TABS.slice() : ids.map((id) => SHOP_CATEGORY_LABELS[id]);
-  const pages = isGoodsSpec(spec) ? GOODS_NAV_PAGES.slice() : ids.slice();
+  const tabs = layout?.tabs.slice() ?? (isGoodsSpec(spec) ? GOODS_NAV_TABS.slice() : ids.map((id) => SHOP_CATEGORY_LABELS[id]));
+  const pages = layout?.pages.slice() ?? (isGoodsSpec(spec) ? GOODS_NAV_PAGES.slice() : ids.slice());
   return {
     ...spec,
     navKind: shopNavKind(spec),

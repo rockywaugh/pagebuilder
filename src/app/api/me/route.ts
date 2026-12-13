@@ -38,9 +38,10 @@ export async function GET() {
           hostedLogin: !!user.hostedLogin,
           hostedCheckout: !!user.hostedCheckout,
           firstName: user.firstName ?? null,
-          hasPaymentMethod: !!user.paymentMethod,
+          hasPaymentMethod: !!user.paymentMethod || !!user.stripeCustomerId,
           paymentMethodLabel: user.paymentMethod?.label ?? null,
           deployPlan: !!user.deployPlan,
+          stripeCustomerId: user.stripeCustomerId ?? null,
         }
       : null,
     guest: !user,
@@ -55,7 +56,7 @@ export async function GET() {
       exportUnlocked: item.exportUnlocked,
       step: item.step,
       loginFeature: item.loginFeature ?? null,
-      publishedSlug: item.publishedSlug,
+      publishedSlug: item.publishedSlug ?? null,
     })),
     sessionProjectId: session?.projectId,
   });

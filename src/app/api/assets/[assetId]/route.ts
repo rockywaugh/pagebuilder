@@ -8,6 +8,7 @@ export async function GET(
 ) {
   if (!sameOrigin(request)) return jsonError("Blocked cross-origin request.", 403);
   const { assetId } = await context.params;
+  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(assetId)) return jsonError("Unknown photo.", 404);
   const { project } = await requireProject();
   const asset = project.assets.find((item) => item.id === assetId);
   if (!asset) return jsonError("That photo is no longer on the page.", 404);

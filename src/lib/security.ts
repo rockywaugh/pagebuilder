@@ -1,11 +1,39 @@
-import { publicAppUrl } from "./config";
+import { isProduction, publicAppUrl } from "./config";
 
 export function jsonError(message: string, status = 400, extra?: Record<string, unknown>) {
   return Response.json({ error: message, ...extra }, { status });
 }
 
 export function requestIp(request: Request): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (forwarded && /^[\d.a-f:]+$/i.test(forwarded)) return forwarded;
+  return request.headers.get("x-real-ip")?.trim() || "local";
+}
+
+export async function readJsonLimited<T>(request: Request, maxBytes = 32_768): Promise<T | null> {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > maxBytes) return null;
+  const text = await request.text();
+  if (text.length > maxBytes) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function corsPublicPost(): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+  };
+}
+
+export function sessionSecretIsWeak() {
+  const secret = process.env.SESSION_SECRET || "";
+  return secret.length < 32 || secret.includes("replace-with");
 }
 
 export function sameOrigin(request: Request): boolean {
@@ -42,16 +70,17 @@ export function sameOrigin(request: Request): boolean {
 export function securityHeaders(): Record<string, string> {
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    `script-src 'self' 'unsafe-inline'${isProduction() ? "" : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
+    "img-src 'self' blob: data: https://*.stripe.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "connect-src 'self'",
+    "connect-src 'self' https://api.stripe.com https://checkout.stripe.com",
+    "frame-src https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'self' https://accounts.google.com https://appleid.apple.com https://checkout.stripe.com",
     "object-src 'none'",
-    "upgrade-insecure-requests",
+    ...(isProduction() ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 
   return {
