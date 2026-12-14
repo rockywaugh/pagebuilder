@@ -1,13 +1,14 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { LIMITS, publicAppUrl } from "./config";
+import { LIMITS, mailFrom, publicAppUrl } from "./config";
+import { dataDir } from "./data-dir";
 import { unpublishProject } from "./published";
 import { newId } from "./sanitize";
 import { findUserById, listProjectsForOwner } from "./store";
 import { deleteProject, listAllProjects, saveProject } from "./store";
 import type { Project } from "./types";
 
-const ROOT = path.join(process.cwd(), "data");
+const ROOT = dataDir();
 const TOKENS = path.join(ROOT, "guest-tokens.json");
 const OUTBOX = path.join(ROOT, "outbox");
 
@@ -100,7 +101,7 @@ export async function sendGuestPageEmail(opts: {
   );
 
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.MAIL_FROM || "PageBuilder <noreply@localhost>";
+  const from = mailFrom();
   if (key) {
     await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -139,7 +140,7 @@ export async function sendJoinOrLoseEmail(opts: { email: string; token?: string;
   );
 
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.MAIL_FROM || "PageBuilder <noreply@localhost>";
+  const from = mailFrom();
   if (key) {
     await fetch("https://api.resend.com/emails", {
       method: "POST",

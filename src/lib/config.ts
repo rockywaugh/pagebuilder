@@ -89,6 +89,8 @@ export const IMAGE_RULES = {
   outputMaxWidth: 1600,
 } as const;
 
+export const PRODUCTION_APP_URL = "https://pagebuilder.biz";
+
 export function isDemoPayments() {
   return !process.env.STRIPE_SECRET_KEY;
 }
@@ -102,5 +104,42 @@ export function demoPaymentsAllowed() {
 }
 
 export function publicAppUrl() {
-  return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const raw = (
+    process.env.NEXT_PUBLIC_APP_URL || (isProduction() ? PRODUCTION_APP_URL : "http://localhost:3000")
+  ).trim();
+  return raw.replace(/\/+$/, "");
+}
+
+export function publicAppHost() {
+  try {
+    return new URL(publicAppUrl()).host;
+  } catch {
+    return isProduction() ? "pagebuilder.biz" : "localhost:3000";
+  }
+}
+
+export function allowedHosts() {
+  const hosts = new Set<string>();
+  hosts.add(publicAppHost());
+  const railway = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
+  if (railway) hosts.add(railway);
+  const extra = process.env.ALLOWED_ORIGINS || "";
+  for (const item of extra.split(",")) {
+    const value = item.trim();
+    if (!value) continue;
+    try {
+      hosts.add(value.includes("://") ? new URL(value).host : value);
+    } catch {
+      hosts.add(value);
+    }
+  }
+  if (!isProduction()) {
+    hosts.add("localhost:3000");
+    hosts.add("127.0.0.1:3000");
+  }
+  return hosts;
+}
+
+export function mailFrom() {
+  return process.env.MAIL_FROM?.trim() || (isProduction() ? "PageBuilder <noreply@pagebuilder.biz>" : "PageBuilder <noreply@localhost>");
 }

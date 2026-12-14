@@ -3,9 +3,10 @@ import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PRICES } from "./config";
+import { dataDir } from "./data-dir";
 import { newId } from "./sanitize";
 
-const ROOT = path.join(process.cwd(), "data");
+const ROOT = dataDir();
 const DB_PATH = path.join(ROOT, "analytics.sqlite");
 
 export const ANALYTICS_EVENTS = ["page_view", "click", "impression", "purchase", "signup"] as const;

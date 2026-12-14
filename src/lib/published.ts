@@ -1,9 +1,10 @@
 import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { dataDir } from "./data-dir";
 import { isValidSiteSlug, siteBaseSlug } from "./site-url";
 import type { Project } from "./types";
 
-const ROOT = path.join(process.cwd(), "data");
+const ROOT = dataDir();
 const PUBLISHED = path.join(ROOT, "published");
 const SITES = path.join(ROOT, "sites.json");
 

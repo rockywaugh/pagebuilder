@@ -2,10 +2,11 @@ import { timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { dataDir } from "./data-dir";
 import { newId } from "./sanitize";
 import type { SavedPaymentMethod, UserRecord } from "./types";
 
-const ROOT = path.join(process.cwd(), "data");
+const ROOT = dataDir();
 const DB_PATH = path.join(ROOT, "accounts.sqlite");
 const LEGACY_USERS = path.join(ROOT, "users.json");
 

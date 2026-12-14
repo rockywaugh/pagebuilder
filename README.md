@@ -28,4 +28,5 @@ npm run dev
 Open [http://localhost:3000/studio](http://localhost:3000/studio).
 
 Without Stripe keys, create an account and use **demo checkout** to unlock download or membership. Without `OPENAI_API_KEY`, the guided steps still compose a full page from your answers.
-# pagebuilder
+
+Production on Railway (domain **https://pagebuilder.biz**, deploys from `main`) is documented in [docs/deploy-railway.md](docs/deploy-railway.md).
