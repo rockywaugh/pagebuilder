@@ -11,7 +11,7 @@
     "purge": "curl -s -X POST http://localhost:3000/api/cleanup"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "jose": "^6.2.12",

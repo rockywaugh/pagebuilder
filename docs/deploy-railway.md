@@ -77,7 +77,7 @@ Railway also injects `PORT` and `RAILWAY_PUBLIC_DOMAIN`. Do not override `PORT`.
 1. Open [Railway](https://railway.app) → **New** → **GitHub Repo**.
 2. Select `rockywaugh/pagebuilder` (or the repo that holds this code).
 3. Set the production branch to **`main`**.
-4. Railway will detect Nixpacks + `railway.json` (`npm run build` / `npm run start`, healthcheck `/api/health`).
+4. Railway will detect Nixpacks + `railway.json` (`npm run build` / `npm run start`, healthcheck `/api/health`). Nixpacks is pinned to **Node 22** (`nixpacks.toml`) because the app uses `node:sqlite`, which is not in Node 20.
 
 ### 2. Wait for CI
 
