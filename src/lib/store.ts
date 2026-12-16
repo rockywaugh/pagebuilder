@@ -1,10 +1,11 @@
 import { mkdir, readFile, readdir, rm, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { LIMITS } from "./config";
+import { dataDir } from "./data-dir";
 import type { Entitlements, Project, UserRecord } from "./types";
 import { getUserByEmail, getUserById, getUserByOauth, getUserByStripeCustomer, upsertUser } from "./users-db";
 
-const ROOT = path.join(process.cwd(), "data");
+const ROOT = dataDir();
 const PROJECTS = path.join(ROOT, "projects");
 const UPLOADS = path.join(ROOT, "uploads");
 

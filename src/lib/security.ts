@@ -1,4 +1,4 @@
-import { isProduction, publicAppUrl } from "./config";
+import { allowedHosts, isProduction, publicAppUrl } from "./config";
 
 export function jsonError(message: string, status = 400, extra?: Record<string, unknown>) {
   return Response.json({ error: message, ...extra }, { status });
@@ -41,16 +41,11 @@ export function sameOrigin(request: Request): boolean {
 
   const origin = request.headers.get("origin");
   const referer = request.headers.get("referer");
-  const allowed = new URL(publicAppUrl());
-  const allowedHosts = new Set([
-    allowed.host,
-    "localhost:3000",
-    "127.0.0.1:3000",
-  ]);
+  const hosts = allowedHosts();
 
   if (origin) {
     try {
-      return allowedHosts.has(new URL(origin).host);
+      return hosts.has(new URL(origin).host);
     } catch {
       return false;
     }
@@ -58,7 +53,7 @@ export function sameOrigin(request: Request): boolean {
 
   if (referer) {
     try {
-      return allowedHosts.has(new URL(referer).host);
+      return hosts.has(new URL(referer).host);
     } catch {
       return false;
     }
@@ -68,17 +63,18 @@ export function sameOrigin(request: Request): boolean {
 }
 
 export function securityHeaders(): Record<string, string> {
+  const app = publicAppUrl();
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isProduction() ? "" : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data: https://*.stripe.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "connect-src 'self' https://api.stripe.com https://checkout.stripe.com",
+    `connect-src 'self' ${app} https://api.stripe.com https://checkout.stripe.com`,
     "frame-src https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self' https://accounts.google.com https://appleid.apple.com https://checkout.stripe.com",
+    `form-action 'self' ${app} https://accounts.google.com https://appleid.apple.com https://checkout.stripe.com`,
     "object-src 'none'",
     ...(isProduction() ? ["upgrade-insecure-requests"] : []),
   ].join("; ");

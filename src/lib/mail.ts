@@ -1,8 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mailFrom } from "./config";
+import { dataDir } from "./data-dir";
 import { newId } from "./sanitize";
 
-const OUTBOX = path.join(process.cwd(), "data", "outbox");
+const OUTBOX = path.join(dataDir(), "outbox");
 
 export async function sendVerificationCode(email: string, code: string) {
   const subject = "Your PageBuilder verification code";
@@ -14,7 +16,7 @@ export async function sendVerificationCode(email: string, code: string) {
   ].join("\n");
 
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.MAIL_FROM || "PageBuilder <noreply@localhost>";
+  const from = mailFrom();
   if (key) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",

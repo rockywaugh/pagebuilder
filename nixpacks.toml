@@ -1,0 +1,3 @@
+# Node 22 LTS: node:sqlite is not available on Node 20. Build/start live in railway.json.
+[variables]
+NIXPACKS_NODE_VERSION = "22"
